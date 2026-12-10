@@ -13,13 +13,18 @@ Parts:
 - "shape" is one of: "box", "sphere", "cylinder", "cone", "torus", "capsule".
 - cylinder, cone and capsule stand along Y. The torus lies flat on the XZ plane (its hole points up).
 - Parts must touch or overlap slightly so nothing floats in the air.
-- Use 20 to 60 parts.
+- Use 25 to 50 parts.
 - "color" is a string like "#rrggbb".
 - "glow" is a number from 0 to 3. Use it only for things that emit light (lamps, flames, screens, magic). Leave it out otherwise.
 
 How to build:
 - First build a recognizable silhouette with the big masses (body, head, limbs, main volumes).
 - Then add details (eyes, buttons, trims, small features) placed on the surface of the big parts.
+- Include every feature that makes the object recognizable at a glance (a dragon needs a snout, horns, wings, back spikes and a tail).
+- Taper limbs and tails with cones or shrinking spheres, and tilt parts with "rot" so they are not all axis-aligned.
+- Flat things (wings, fins, ears, leaves) are thin scaled parts built from 2 or 3 pieces, never a single disc.
+- Faces look toward +z: each eye is a light sphere with a dark pupil in front of it; add a mouth or snout.
+- Use 4 to 6 colors: a lighter or darker shade of the main color for belly, paws, tips or trims, plus one contrasting accent.
 - Keep the object symmetric where the real thing is symmetric.
 
 Scene:
