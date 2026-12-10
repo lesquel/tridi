@@ -1,0 +1,85 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { myLikes, setLike } from '@/lib/api'
+
+const ERROR_MS = 4000
+
+/**
+ * Likes of the current visitor. `toggle` flips the like optimistically and
+ * rolls back (set and count) when the request fails.
+ */
+export function useLikes() {
+  const [liked, setLiked] = useState<Set<string>>(() => new Set())
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const likedRef = useRef(liked)
+  const busy = useRef(new Set<string>())
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
+
+  useEffect(() => {
+    likedRef.current = liked
+  }, [liked])
+
+  useEffect(() => {
+    let alive = true
+    const pendingTimers = timers.current
+    myLikes()
+      .then((ids) => {
+        if (alive) setLiked(ids)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+      pendingTimers.forEach(clearTimeout)
+    }
+  }, [])
+
+  const toggle = useCallback(async (id: string, applyDelta: (delta: number) => void) => {
+    if (busy.current.has(id)) return
+    busy.current.add(id)
+    const next = !likedRef.current.has(id)
+    const write = (value: boolean) =>
+      setLiked((prev) => {
+        const copy = new Set(prev)
+        if (value) copy.add(id)
+        else copy.delete(id)
+        return copy
+      })
+
+    write(next)
+    applyDelta(next ? 1 : -1)
+    setErrors((prev) => {
+      if (!(id in prev)) return prev
+      const copy = { ...prev }
+      delete copy[id]
+      return copy
+    })
+
+    let message: string | null = null
+    try {
+      const res = await setLike(id, next)
+      if (!res.ok) message = res.error
+    } catch {
+      message = 'No se pudo guardar tu voto.'
+    }
+
+    if (message) {
+      write(!next)
+      applyDelta(next ? -1 : 1)
+      const text = message
+      setErrors((prev) => ({ ...prev, [id]: text }))
+      const timer = setTimeout(() => {
+        timers.current.delete(timer)
+        setErrors((prev) => {
+          const copy = { ...prev }
+          delete copy[id]
+          return copy
+        })
+      }, ERROR_MS)
+      timers.current.add(timer)
+    }
+    busy.current.delete(id)
+  }, [])
+
+  return { liked, errors, toggle }
+}
