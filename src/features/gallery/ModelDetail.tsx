@@ -137,7 +137,7 @@ export function ModelDetail() {
     return (
       <main className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
         <div className="panel halftone mx-auto max-w-md p-8 text-center" role="status" aria-live="polite">
-          <p className="title">{state.error}</p>
+          <p className="title text-4xl">{state.error}</p>
           <div className="mt-6">
             <Link href="/galeria" className="btn btn-accent inline-flex min-h-11 items-center">
               Ir a la galería
@@ -227,7 +227,7 @@ export function ModelDetail() {
         </div>
 
         <div className="min-w-0">
-          <h1 className="title break-words">{model.prompt}</h1>
+          <h1 className="title break-words text-4xl sm:text-5xl">{model.prompt}</h1>
           <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-1">
             <div className="flex gap-2">
               <dt className="text-mute">Estilo</dt>

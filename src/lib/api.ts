@@ -9,6 +9,7 @@ export const PAGE_SIZE = 12
 export type ModelCard = Omit<ModelRow, 'parts' | 'scene'>
 
 const GENERATE_TIMEOUT_MS = 120_000
+const TIMEOUT_MESSAGE = 'El modelo tardó más de 2 minutos. Intenta de nuevo.'
 
 async function invokeGenerate(prompt: string, style: Style): Promise<Result<ModelRow>> {
   const controller = new AbortController()
@@ -19,6 +20,8 @@ async function invokeGenerate(prompt: string, style: Style): Promise<Result<Mode
       signal: controller.signal,
     })
     if (error) {
+      // An aborted request comes back as an error, it does not throw.
+      if (controller.signal.aborted) return { ok: false, error: TIMEOUT_MESSAGE }
       let message = 'No se pudo generar el modelo. Intenta de nuevo.'
       try {
         const body = await (error as { context?: Response }).context?.json()
@@ -29,7 +32,7 @@ async function invokeGenerate(prompt: string, style: Style): Promise<Result<Mode
     if (!data?.model) return { ok: false, error: 'La respuesta llegó vacía. Intenta de nuevo.' }
     return { ok: true, data: data.model as ModelRow }
   } catch {
-    return { ok: false, error: 'El modelo tardó más de 2 minutos. Intenta de nuevo.' }
+    return { ok: false, error: TIMEOUT_MESSAGE }
   } finally {
     clearTimeout(timer)
   }
@@ -43,7 +46,7 @@ export async function generateModel(prompt: string, style: Style): Promise<Resul
     return { ok: false, error: (e as Error).message }
   }
   const first = await invokeGenerate(prompt, style)
-  if (first.ok || /límite|texto/i.test(first.error)) return first
+  if (first.ok || /límite|texto|tardó|sesión/i.test(first.error)) return first
   return invokeGenerate(prompt, style)
 }
 
@@ -126,13 +129,22 @@ export async function setLike(modelId: string, liked: boolean): Promise<Result<b
  */
 export function watchModels(onChange: (row: ModelCard, event: 'UPDATE' | 'DELETE') => void): () => void {
   const sb = supabase()
+  // The payload is the full row; drop the heavy columns so lists never hold them.
+  const toCard = (row: Record<string, unknown>): ModelCard => {
+    const card = { ...row }
+    delete card.parts
+    delete card.scene
+    return card as unknown as ModelCard
+  }
+  // Unique topic per call: a fixed one can hand back a channel that is still
+  // being removed, which leaves the new subscription dead.
   const channel = sb
-    .channel('models-feed')
+    .channel(`models-feed-${crypto.randomUUID()}`)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'models' }, (payload) =>
-      onChange(payload.new as ModelCard, 'UPDATE'),
+      onChange(toCard(payload.new), 'UPDATE'),
     )
     .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'models' }, (payload) =>
-      onChange(payload.old as ModelCard, 'DELETE'),
+      onChange(toCard(payload.old), 'DELETE'),
     )
     .subscribe()
   return () => {

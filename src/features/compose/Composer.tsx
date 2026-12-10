@@ -34,6 +34,7 @@ const EXAMPLES = [
 const WAIT_MESSAGES = ['Pensando la silueta', 'Eligiendo colores', 'Colocando las piezas', 'Ajustando la luz']
 const MESSAGE_SECONDS = 5
 const COUNTER_FROM = MAX_PROMPT - 40
+const PUBLISH_RETRY_MS = 1500
 
 function StageLoading() {
   return (
@@ -95,6 +96,8 @@ export default function Composer() {
   const stageRef = useRef<HTMLDivElement>(null)
   const viewerApi = useRef<ViewerApi | null>(null)
   const publishedIds = useRef(new Set<string>())
+  // Thumbnails whose save failed, kept so a later attempt reuses the same image.
+  const snapshots = useRef(new Map<string, Blob>())
 
   // Create the anonymous session early and load the visitor's own models.
   useEffect(() => {
@@ -127,15 +130,39 @@ export default function Composer() {
       if (!result || publishedIds.current.has(result.id)) return
       publishedIds.current.add(result.id)
       const row = result
+      // Taken once and reused by the retry, so a later look change or a
+      // disposed viewer cannot alter the published thumbnail.
+      let png = snapshots.current.get(row.id) ?? null
       // Saving the thumbnail is what publishes the model to the gallery.
-      api
-        .snapshot()
-        .then((png) => saveThumb(row.id, png))
-        .then((saved) => {
-          if (!saved.ok) return
+      const attempt = async (): Promise<boolean> => {
+        try {
+          if (!png) {
+            png = await api.snapshot()
+            snapshots.current.set(row.id, png)
+          }
+          const saved = await saveThumb(row.id, png)
+          if (!saved.ok) return false
+          snapshots.current.delete(row.id)
           setMine((list) => [toCard(row, saved.data), ...list.filter((item) => item.id !== row.id)])
-        })
-        .catch(() => {})
+          return true
+        } catch {
+          return false
+        }
+      }
+      void attempt().then((ok) => {
+        if (ok) return
+        publishedIds.current.delete(row.id)
+        setTimeout(() => {
+          // Another call may have taken over while this one was waiting.
+          if (publishedIds.current.has(row.id)) return
+          publishedIds.current.add(row.id)
+          void attempt().then((retried) => {
+            if (retried) return
+            publishedIds.current.delete(row.id)
+            setError('No se pudo publicar en la galería.')
+          })
+        }, PUBLISH_RETRY_MS)
+      })
     },
     [result],
   )

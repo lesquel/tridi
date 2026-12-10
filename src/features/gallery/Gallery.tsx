@@ -14,6 +14,7 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'top', label: 'Más votados' },
 ]
 const FRESH_MS = 8000
+const NEW_MODEL_MS = 5 * 60 * 1000
 const GRID = 'grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 lg:grid-cols-4'
 
 export function Gallery() {
@@ -77,7 +78,11 @@ export function Gallery() {
         setItems((prev) => prev.map((item) => (item.id === row.id ? { ...item, ...row } : item)))
         return
       }
+      // An update for a row outside the loaded pages (a like on an old model)
+      // is not a new model: only recently created ones enter the list.
       if (!row.thumb_path || sortRef.current !== 'new') return
+      const age = Date.now() - new Date(row.created_at).getTime()
+      if (!(age < NEW_MODEL_MS)) return
       idsRef.current.add(row.id)
       setItems((prev) => (prev.some((item) => item.id === row.id) ? prev : [row, ...prev]))
       setFresh((prev) => new Set(prev).add(row.id))
@@ -148,7 +153,7 @@ export function Gallery() {
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
       <header className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
         <div className="min-w-0">
-          <h1 className="title">Galería</h1>
+          <h1 className="title text-5xl sm:text-6xl">Galería</h1>
           <p className="mt-2 max-w-prose">Objetos creados por los visitantes. Aparecen aquí al instante.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -199,7 +204,7 @@ export function Gallery() {
 
       {status === 'ready' && items.length === 0 && (
         <div className="panel halftone mx-auto max-w-lg p-8 text-center">
-          <p className="title">Aún no hay objetos</p>
+          <p className="title text-4xl">Aún no hay objetos</p>
           <p className="bg-paper mx-auto mt-3 inline-block px-2">
             Escribe una idea y crea el primer objeto de la galería.
           </p>

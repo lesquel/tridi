@@ -14,6 +14,9 @@ export function useLikes() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const likedRef = useRef(liked)
   const busy = useRef(new Set<string>())
+  // Ids toggled before the initial load finished.
+  const touched = useRef(new Set<string>())
+  const loaded = useRef(false)
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
 
   useEffect(() => {
@@ -25,7 +28,19 @@ export function useLikes() {
     const pendingTimers = timers.current
     myLikes()
       .then((ids) => {
-        if (alive) setLiked(ids)
+        if (!alive) return
+        // Merge: ids the visitor toggled while this was loading keep their
+        // current state instead of being overwritten by the stale answer.
+        setLiked((prev) => {
+          const merged = new Set(ids)
+          touched.current.forEach((id) => {
+            if (prev.has(id)) merged.add(id)
+            else merged.delete(id)
+          })
+          return merged
+        })
+        loaded.current = true
+        touched.current.clear()
       })
       .catch(() => {})
     return () => {
@@ -37,6 +52,7 @@ export function useLikes() {
   const toggle = useCallback(async (id: string, applyDelta: (delta: number) => void) => {
     if (busy.current.has(id)) return
     busy.current.add(id)
+    if (!loaded.current) touched.current.add(id)
     const next = !likedRef.current.has(id)
     const write = (value: boolean) =>
       setLiked((prev) => {

@@ -35,13 +35,15 @@ export default function ModelViewer({ model, className, autoRotate = true, onRea
     }
   }, [])
 
-  // Rebuild the scene objects whenever the model changes.
+  // Rebuild the scene objects only when the model content changes. Depending on
+  // the object identity would reset the camera on every parent re-render.
+  const { parts, scene, style } = model
   useEffect(() => {
     const stage = stageRef.current
     if (!stage) return
-    stage.setModel(model)
+    stage.setModel({ parts, scene, style })
     onReadyRef.current?.(stage.api)
-  }, [model])
+  }, [parts, scene, style])
 
   useEffect(() => {
     stageRef.current?.setAutoRotate(autoRotate)
