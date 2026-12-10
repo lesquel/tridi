@@ -1,7 +1,7 @@
 // Shared contract for every feature. Do not change shapes without updating
 // the Edge Function validator in supabase/functions/generate.
 
-export const STYLES = ['suave', 'lowpoly', 'anime', 'bloques', 'pixel'] as const
+export const STYLES = ['suave', 'lowpoly', 'anime', 'bloques', 'pixel', 'arcilla'] as const
 export type Style = (typeof STYLES)[number]
 
 export const STYLE_LABELS: Record<Style, string> = {
@@ -10,6 +10,7 @@ export const STYLE_LABELS: Record<Style, string> = {
   anime: 'Anime',
   bloques: 'Bloques',
   pixel: 'Pixel',
+  arcilla: 'Arcilla',
 }
 
 export const STYLE_HINTS: Record<Style, string> = {
@@ -18,6 +19,7 @@ export const STYLE_HINTS: Record<Style, string> = {
   anime: 'Sombreado plano con contorno negro',
   bloques: 'Solo cajas, como un juguete armable',
   pixel: 'Cubos pequeños sobre una grilla',
+  arcilla: 'Una sola pieza fundida, modelada a mano',
 }
 
 export const SHAPES = ['box', 'sphere', 'cylinder', 'cone', 'torus', 'capsule'] as const

@@ -11,12 +11,12 @@ export type ModelCard = Omit<ModelRow, 'parts' | 'scene'>
 const GENERATE_TIMEOUT_MS = 120_000
 const TIMEOUT_MESSAGE = 'El modelo tardó más de 2 minutos. Intenta de nuevo.'
 
-async function invokeGenerate(prompt: string, style: Style): Promise<Result<ModelRow>> {
+async function invokeGenerate(prompt: string, style: Style, image?: string | null): Promise<Result<ModelRow>> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), GENERATE_TIMEOUT_MS)
   try {
     const { data, error } = await supabase().functions.invoke('generate', {
-      body: { prompt, style },
+      body: image ? { prompt, style, image } : { prompt, style },
       signal: controller.signal,
     })
     if (error) {
@@ -39,15 +39,19 @@ async function invokeGenerate(prompt: string, style: Style): Promise<Result<Mode
 }
 
 /** Asks the Edge Function for a new model. Retries once on failure. */
-export async function generateModel(prompt: string, style: Style): Promise<Result<ModelRow>> {
+export async function generateModel(
+  prompt: string,
+  style: Style,
+  image?: string | null,
+): Promise<Result<ModelRow>> {
   try {
     await ensureUser()
   } catch (e) {
     return { ok: false, error: (e as Error).message }
   }
-  const first = await invokeGenerate(prompt, style)
-  if (first.ok || /límite|texto|tardó|sesión/i.test(first.error)) return first
-  return invokeGenerate(prompt, style)
+  const first = await invokeGenerate(prompt, style, image)
+  if (first.ok || /límite|texto|tardó|sesión|imagen/i.test(first.error)) return first
+  return invokeGenerate(prompt, style, image)
 }
 
 /** Uploads the thumbnail PNG and stores its path on the model row. */
