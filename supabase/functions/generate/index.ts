@@ -17,6 +17,10 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
+// Whole-word blocklist, matched on lowercase text without accents.
+const BLOCKED =
+  /\b(pene|penes|verga|vergas|polla|pija|vagina|vulva|tetas?|pezon(es)?|culo|sexo|sexual|porno|pornografia|desnud[oa]s?|masturb\w*|orgasmo|semen|puta|putas|puto|putos|mierda|violacion|violar|nazi|hitler|esvastica|suicid\w*|decapit\w*|penis|dick|cock|pussy|boobs?|tits?|nude|naked|porn|sex|fuck\w*|shit|rape|swastika|cum)\b/
+
 const ERRORS = {
   auth: 'Inicia sesión de nuevo recargando la página.',
   input: 'Escribe un texto de hasta 200 caracteres.',
@@ -84,6 +88,9 @@ async function handle(req: Request): Promise<Response> {
   if (rawPrompt.length > MAX_PROMPT || !isStyle(style)) return fail(ERRORS.input, 400)
   // A picture alone is enough; without one the text is required.
   if (!rawPrompt && !image) return fail(ERRORS.input, 400)
+  // The gallery is public: refuse sexual, violent or hateful requests.
+  const plain = rawPrompt.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  if (BLOCKED.test(plain)) return fail('Ese texto no está permitido en la galería pública. Prueba con otra idea.', 400)
   const prompt = rawPrompt || IMAGE_ONLY_PROMPT
 
   // 3. Rate limit. The attempt is recorded before the LLM call and attempts
