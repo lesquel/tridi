@@ -2,7 +2,8 @@
 
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import StyleSwitcher from '@/features/viewer/StyleSwitcher'
 import { generateModel, listMine, saveThumb, type ModelCard } from '@/lib/api'
 import { ensureUser } from '@/lib/supabase'
 import {
@@ -81,6 +82,14 @@ export default function Composer() {
   const [mine, setMine] = useState<ModelCard[]>([])
   const [viewerReady, setViewerReady] = useState(false)
   const [downloading, setDownloading] = useState(false)
+  // Look picked on the stage, tied to the model it was picked for. A different
+  // model falls back to its own style without needing a reset effect.
+  const [look, setLook] = useState<{ modelKey: string; style: Style } | null>(null)
+
+  const stageModel = result ?? DEMO_MODEL
+  const stageKey = result?.id ?? 'demo'
+  const viewStyle = look && look.modelKey === stageKey ? look.style : stageModel.style
+  const viewModel = useMemo(() => ({ ...stageModel, style: viewStyle }), [stageModel, viewStyle])
 
   const inputRef = useRef<HTMLInputElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -112,6 +121,9 @@ export default function Composer() {
     (api: ViewerApi) => {
       viewerApi.current = api
       setViewerReady(true)
+      // The viewer calls this again after every look change. Only the first
+      // call for a fresh model publishes, and that one is always drawn with the
+      // model's own style, so the gallery thumbnail never shows a switched look.
       if (!result || publishedIds.current.has(result.id)) return
       publishedIds.current.add(result.id)
       const row = result
@@ -298,8 +310,8 @@ export default function Composer() {
           <div className="mx-auto w-full max-w-[34rem] lg:max-w-[min(100%,calc(100dvh-17rem))] lg:min-w-[20rem]">
             <div ref={stageRef} className="panel relative aspect-square w-full scroll-mt-4 overflow-hidden lg:rotate-[0.6deg]">
               <ModelViewer
-                key={result?.id ?? 'demo'}
-                model={result ?? DEMO_MODEL}
+                key={stageKey}
+                model={viewModel}
                 className="h-full w-full"
                 autoRotate
                 onReady={handleReady}
@@ -323,6 +335,13 @@ export default function Composer() {
                 </div>
               )}
             </div>
+
+            {/* Kept in the layout while working so the page does not jump. */}
+            <StyleSwitcher
+              value={viewStyle}
+              onChange={(next) => setLook({ modelKey: stageKey, style: next })}
+              className={`mt-4 ${working ? 'invisible' : ''}`}
+            />
 
             {/* Fixed-height area so the page does not jump between states. */}
             <div className="mt-4 min-h-[8.5rem] sm:min-h-[6.5rem]">

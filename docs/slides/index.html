@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tridi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #111111;
+    --paper: #ffffff;
+    --accent: #e8261c;
+    --tone: #ffd60a;
+    --mute: #6b6b6b;
+    --display: "Bangers", Impact, "Arial Narrow", sans-serif;
+    --sans: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--ink); }
+  body.print { background: var(--paper); }
+  body { font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+  /* Fixed 1920x1080 stage, scaled by script to fit the window. */
+  #stage {
+    position: absolute; left: 0; top: 0;
+    width: 1920px; height: 1080px;
+    transform-origin: 0 0;
+    background: var(--paper);
+    overflow: hidden;
+    user-select: none;
+  }
+  .slide {
+    position: absolute; inset: 0;
+    display: none;
+    padding: 84px 96px;
+    flex-direction: column;
+    background: var(--paper);
+    font-size: 44px; font-weight: 500; line-height: 1.2;
+  }
+  .slide.on { display: flex; }
+
+  h1, h2, .display { font-family: var(--display); font-weight: 400; letter-spacing: 0.02em; line-height: 0.92; }
+  h2 { font-size: 132px; margin-bottom: 56px; text-wrap: balance; }
+  .red { color: var(--accent); }
+  .mute { color: var(--mute); }
+  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.86em; font-weight: 700; }
+
+  .panel { background: var(--paper); border: 3px solid var(--ink); box-shadow: 10px 10px 0 var(--ink); }
+  .tone { background: var(--tone); }
+  .halftone {
+    background-image: radial-gradient(var(--dot, var(--ink)) 22%, transparent 24%);
+    background-size: var(--dot-size, 16px) var(--dot-size, 16px);
+  }
+  .deco { position: absolute; pointer-events: none; }
+  .chip {
+    display: inline-flex; align-items: center;
+    padding: 14px 28px; border: 3px solid var(--ink); background: var(--paper);
+    font-weight: 700; font-size: 40px; line-height: 1.1;
+    box-shadow: 6px 6px 0 var(--ink);
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 24px; }
+
+  /* Image slots: the frame disappears when its image is missing. */
+  .shot { border: 3px solid var(--ink); box-shadow: 12px 12px 0 var(--ink); background: var(--paper); overflow: hidden; }
+  .shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+  .shot:has(img[hidden]) { display: none; }
+  .split { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 72px; align-items: center; min-height: 0; }
+  .split:has(.shot img[hidden]) { grid-template-columns: 1fr; }
+  .split .shot { height: 100%; max-height: 640px; }
+
+  /* 1 Title */
+  #s1 { justify-content: center; }
+  #s1 h1 { font-size: 520px; line-height: 0.8; position: relative; text-shadow: 12px 12px 0 var(--accent); }
+  #s1 .tag { position: relative; align-self: flex-start; margin-top: 64px; padding: 26px 44px; font-size: 68px; font-weight: 700; }
+  #s1 .d1 { right: 0; top: 0; width: 780px; height: 1080px; --dot-size: 22px; }
+  #s1 .d2 { right: 150px; top: 190px; width: 460px; height: 460px; border: 3px solid var(--ink); background: var(--tone); box-shadow: 18px 18px 0 var(--ink); transform: rotate(8deg); }
+  #s1 .d3 { right: 330px; top: 520px; width: 300px; height: 300px; border: 3px solid var(--ink); border-radius: 50%; background: var(--accent); box-shadow: 14px 14px 0 var(--ink); }
+
+  /* 2 Problem */
+  #s2 { justify-content: center; }
+  #s2 h2 { font-size: 190px; max-width: 1500px; margin-bottom: 64px; }
+  #s2 .d1 { right: -60px; bottom: -60px; width: 620px; height: 420px; --dot: var(--accent); --dot-size: 20px; }
+
+  /* 3 What it does */
+  #s3 .io { display: flex; flex-direction: column; gap: 36px; align-items: flex-start; }
+  #s3 .in { padding: 22px 36px; font-size: 52px; font-weight: 700; }
+  #s3 .arrow { font-family: var(--display); font-size: 100px; line-height: 0.6; color: var(--accent); padding-left: 24px; }
+  #s3 .out { font-family: var(--display); font-size: 150px; line-height: 0.92; letter-spacing: 0.02em; }
+
+  /* 4 Flow */
+  #s4 svg { width: 1728px; height: auto; margin-top: 90px; overflow: visible; }
+  #s4 .t { font-family: var(--display); font-size: 45px; letter-spacing: 0.02em; }
+  #s4 .s { font-family: var(--sans); font-size: 27px; font-weight: 500; }
+  #s4 .n { font-family: var(--display); font-size: 54px; fill: var(--paper); }
+
+  /* 5 Styles */
+  #s5 .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 30px; }
+  #s5 .card { display: flex; flex-direction: column; box-shadow: 8px 8px 0 var(--ink); }
+  #s5 .art { position: relative; height: 320px; border-bottom: 3px solid var(--ink); --dot-size: 14px; --dot: #d0d0d0; }
+  #s5 .art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #s5 .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #s5 .name { font-family: var(--display); font-size: 68px; letter-spacing: 0.02em; line-height: 1; padding: 22px 22px 8px; }
+  #s5 .hint { font-size: 29px; line-height: 1.22; padding: 0 22px 26px; }
+
+  /* 6 Supabase */
+  #s6 h2 { margin-bottom: 40px; }
+  #s6 .rows { display: flex; flex-direction: column; border: 3px solid var(--ink); box-shadow: 10px 10px 0 var(--ink); }
+  #s6 .row { display: grid; grid-template-columns: 500px 1fr; align-items: center; border-bottom: 3px solid var(--ink); }
+  #s6 .row:last-child { border-bottom: 0; }
+  #s6 .row b { font-family: var(--display); font-weight: 400; font-size: 66px; letter-spacing: 0.02em; padding: 26px 36px 20px; border-right: 3px solid var(--ink); align-self: stretch; display: flex; align-items: center; }
+  #s6 .row:nth-child(odd) b { background: var(--tone); }
+  #s6 .row span { padding: 0 36px; font-size: 38px; }
+
+  /* 7 Dependencies */
+  #s7 .no { font-size: 60px; font-weight: 700; margin-bottom: 56px; }
+  #s7 .no s { text-decoration-color: var(--accent); text-decoration-thickness: 8px; }
+  #s7 .two { display: grid; grid-template-columns: 1fr 1.5fr; gap: 48px; align-items: stretch; }
+  #s7 .box { padding: 36px 40px; }
+  #s7 .box .display { font-size: 100px; margin-bottom: 20px; }
+  #s7 .box p { font-size: 36px; margin-bottom: 28px; }
+  #s7 .chip { font-size: 32px; padding: 10px 22px; box-shadow: 4px 4px 0 var(--ink); }
+  #s7 .d1 { left: 0; bottom: 0; width: 1920px; height: 70px; --dot-size: 14px; }
+
+  /* 8 Close */
+  #s8 h2 { font-size: 300px; margin-bottom: 48px; text-shadow: 10px 10px 0 var(--accent); }
+  #s8 .url { display: inline-block; padding: 26px 44px 18px; font-family: var(--display); font-size: 120px; letter-spacing: 0.03em; line-height: 1; white-space: nowrap; }
+  #s8 .split:has(.shot img[hidden]) .url { font-size: 170px; }
+  #s8 .d1 { right: 0; top: 0; width: 520px; height: 300px; --dot: var(--accent); --dot-size: 20px; }
+
+  /* Controls */
+  #hud { position: fixed; left: 0; right: 0; bottom: 0; height: 6px; background: #333; }
+  #bar { height: 100%; background: var(--accent); width: 0; }
+  #count { position: fixed; right: 14px; bottom: 14px; font: 700 14px var(--sans); color: #aaa; }
+  body.print #hud, body.print #count { display: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <section class="slide" id="s1">
+    <div class="deco d1 halftone"></div>
+    <div class="deco d2"></div>
+    <div class="deco d3"></div>
+    <h1>Tridi</h1>
+    <p class="tag panel tone">Escribe una idea. Sale un objeto 3D.</p>
+  </section>
+
+  <section class="slide" id="s2">
+    <div class="deco d1 halftone"></div>
+    <h2>Hacer un objeto 3D <span class="red">cuesta</span></h2>
+    <div class="chips">
+      <span class="chip">Software especializado</span>
+      <span class="chip tone">Horas de práctica</span>
+    </div>
+  </section>
+
+  <section class="slide" id="s3">
+    <h2>Qué hace Tridi</h2>
+    <div class="split">
+      <div class="io">
+        <p class="in panel">Un texto y un estilo</p>
+        <p class="arrow" aria-hidden="true">&#8595;</p>
+        <p class="out">Un objeto 3D</p>
+        <div class="chips">
+          <span class="chip">Lo giras</span>
+          <span class="chip tone">Lo descargas en .glb</span>
+          <span class="chip">Lo compartes</span>
+        </div>
+      </div>
+      <figure class="shot"><img src="shots/inicio.png" alt="Pantalla de inicio de Tridi" onerror="this.hidden=true"></figure>
+    </div>
+  </section>
+
+  <section class="slide" id="s4">
+    <h2>Cómo funciona</h2>
+    <svg viewBox="0 0 1728 470" role="img" aria-label="Texto y estilo, Edge Function, LLM, validador y navegador">
+      <defs>
+        <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="2.6" fill="#111111"/></pattern>
+      </defs>
+      <!-- five boxes: 296 wide, 62 gap -->
+      <g id="flow"></g>
+    </svg>
+  </section>
+
+  <section class="slide" id="s5">
+    <h2>Cinco estilos, una idea</h2>
+    <div class="grid">
+      <div class="card panel">
+        <div class="art halftone">
+          <svg viewBox="0 0 320 320"><ellipse cx="160" cy="228" rx="74" ry="62" fill="#ffd60a" stroke="#111" stroke-width="6"/><circle cx="160" cy="128" r="82" fill="#fff" stroke="#111" stroke-width="6"/><circle cx="132" cy="124" r="10" fill="#111"/><circle cx="188" cy="124" r="10" fill="#111"/></svg>
+          <img src="shots/estilo-suave.png" alt="" onerror="this.hidden=true">
+        </div>
+        <p class="name">Suave</p>
+        <p class="hint">Formas redondeadas y colores pastel</p>
+      </div>
+      <div class="card panel">
+        <div class="art halftone">
+          <svg viewBox="0 0 320 320"><polygon points="160,40 262,120 228,262 92,262 58,120" fill="#fff" stroke="#111" stroke-width="6" stroke-linejoin="round"/><polygon points="160,40 262,120 160,160" fill="#e8261c" stroke="#111" stroke-width="6" stroke-linejoin="round"/><polygon points="160,160 228,262 92,262" fill="#ffd60a" stroke="#111" stroke-width="6" stroke-linejoin="round"/><path d="M58 120 L160 160" stroke="#111" stroke-width="6"/></svg>
+          <img src="shots/estilo-lowpoly.png" alt="" onerror="this.hidden=true">
+        </div>
+        <p class="name">Low poly</p>
+        <p class="hint">Caras planas y pocas aristas</p>
+      </div>
+      <div class="card panel">
+        <div class="art halftone">
+          <svg viewBox="0 0 320 320"><circle cx="160" cy="160" r="104" fill="#fff" stroke="#111" stroke-width="14"/><path d="M160 56 A104 104 0 0 1 160 264 A150 150 0 0 0 160 56 Z" fill="#e8261c"/><circle cx="160" cy="160" r="104" fill="none" stroke="#111" stroke-width="14"/></svg>
+          <img src="shots/estilo-anime.png" alt="" onerror="this.hidden=true">
+        </div>
+        <p class="name">Anime</p>
+        <p class="hint">Sombreado plano con contorno negro</p>
+      </div>
+      <div class="card panel">
+        <div class="art halftone">
+          <svg viewBox="0 0 320 320"><g stroke="#111" stroke-width="6"><rect x="60" y="190" width="200" height="70" fill="#e8261c"/><rect x="60" y="120" width="120" height="70" fill="#fff"/><rect x="180" y="120" width="80" height="70" fill="#ffd60a"/><rect x="110" y="50" width="100" height="70" fill="#fff"/></g></svg>
+          <img src="shots/estilo-bloques.png" alt="" onerror="this.hidden=true">
+        </div>
+        <p class="name">Bloques</p>
+        <p class="hint">Solo cajas, como un juguete armable</p>
+      </div>
+      <div class="card panel">
+        <div class="art halftone">
+          <svg viewBox="0 0 320 320" id="px"></svg>
+          <img src="shots/estilo-pixel.png" alt="" onerror="this.hidden=true">
+        </div>
+        <p class="name">Pixel</p>
+        <p class="hint">Cubos pequeños sobre una grilla</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" id="s6">
+    <h2>Hecho sobre Supabase</h2>
+    <div class="rows">
+      <div class="row"><b>Database</b><span>Modelos y votos, protegidos con RLS</span></div>
+      <div class="row"><b>Auth</b><span>Sesión anónima: cada visitante es dueño de lo suyo, sin registro</span></div>
+      <div class="row"><b>Storage</b><span>Miniaturas PNG en un bucket público</span></div>
+      <div class="row"><b>Edge Functions</b><span><code>generate</code> llama al LLM, limpia la respuesta y la guarda</span></div>
+      <div class="row"><b>Realtime</b><span>La galería se actualiza sin recargar</span></div>
+    </div>
+  </section>
+
+  <section class="slide" id="s7">
+    <div class="deco d1 halftone"></div>
+    <h2>Hecho por mí, depende de poco</h2>
+    <p class="no"><s>Servicio de generación 3D</s></p>
+    <div class="two">
+      <div class="box panel tone">
+        <p class="display">Supabase</p>
+        <p>Datos, sesión, archivos, función y tiempo real</p>
+      </div>
+      <div class="box panel">
+        <p class="display">Un LLM</p>
+        <p>Detrás de un adaptador: se cambia con una variable</p>
+        <div class="chips">
+          <span class="chip">DeepSeek</span>
+          <span class="chip">Claude</span>
+          <span class="chip">Compatible con OpenAI</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" id="s8">
+    <div class="deco d1 halftone"></div>
+    <h2>Pruébalo</h2>
+    <div class="split">
+      <div><span id="site-url" class="url panel tone"></span></div>
+      <figure class="shot"><img src="shots/galeria.png" alt="Galería de Tridi" onerror="this.hidden=true"></figure>
+    </div>
+  </section>
+
+</div>
+<div id="hud"><div id="bar"></div></div>
+<div id="count"></div>
+
+<script>
+  // Public address shown on the last slide. Change it here only.
+  const SITE_URL = 'tridi.vercel.app';
+
+  document.getElementById('site-url').textContent = SITE_URL;
+
+  // Slide 4: the flow, drawn from data so boxes and arrows stay aligned.
+  const STEPS = [
+    ['Texto y estilo', ['El visitante', 'escribe y elige']],
+    ['Edge Function', ['Recibe el pedido', 'y llama al LLM']],
+    ['LLM', ['Responde una', 'lista de piezas', 'en JSON']],
+    ['Validador', ['Limpia la', 'respuesta']],
+    ['Navegador', ['Arma el objeto', 'con three.js']],
+  ];
+  const W = 296, H = 330, GAP = 62, TOP = 60;
+  let flow = '';
+  STEPS.forEach(([title, lines], i) => {
+    const x = i * (W + GAP);
+    const hot = i === 2;
+    flow += `<rect x="${x + 12}" y="${TOP + 12}" width="${W}" height="${H}" fill="#111111"/>`;
+    flow += `<rect x="${x}" y="${TOP}" width="${W}" height="${H}" fill="${hot ? '#ffd60a' : '#ffffff'}" stroke="#111111" stroke-width="3"/>`;
+    flow += `<rect x="${x}" y="${TOP + H - 46}" width="${W}" height="46" fill="url(#dots)" opacity="${hot ? 0 : 0.35}"/>`;
+    flow += `<circle cx="${x + 30}" cy="${TOP + 6}" r="44" fill="#e8261c" stroke="#111111" stroke-width="3"/>`;
+    flow += `<text class="n" x="${x + 30}" y="${TOP + 25}" text-anchor="middle">${i + 1}</text>`;
+    flow += `<text class="t" x="${x + 26}" y="${TOP + 138}">${title}</text>`;
+    lines.forEach((l, k) => {
+      flow += `<text class="s" x="${x + 26}" y="${TOP + 190 + k * 36}">${l}</text>`;
+    });
+    if (i < STEPS.length - 1) {
+      const ax = x + W + 16, ay = TOP + H / 2;
+      flow += `<path d="M${ax} ${ay - 9} h20 v-15 l22 24 l-22 24 v-15 h-20 z" fill="#e8261c" stroke="#111111" stroke-width="3" stroke-linejoin="round"/>`;
+    }
+  });
+  document.getElementById('flow').innerHTML = flow;
+
+  // Slide 5: pixel glyph.
+  const PX = ['..xxxx..', '.xooooy.', 'xooooooy', 'xoxooxoy', 'xooooooy', 'xorrrroy', '.xooooy.', '..yyyy..'];
+  const FILL = { x: '#111111', o: '#ffffff', y: '#ffd60a', r: '#e8261c' };
+  let px = '';
+  PX.forEach((row, r) => [...row].forEach((c, col) => {
+    if (c !== '.') px += `<rect x="${48 + col * 28}" y="${48 + r * 28}" width="28" height="28" fill="${FILL[c]}" stroke="#111111" stroke-width="2"/>`;
+  }));
+  document.getElementById('px').innerHTML = px;
+
+  // Navigation.
+  const slides = [...document.querySelectorAll('.slide')];
+  const stage = document.getElementById('stage');
+  const print = new URLSearchParams(location.search).has('print');
+  if (print) document.body.classList.add('print');
+
+  function current() {
+    const n = parseInt(location.hash.slice(1), 10);
+    return Number.isFinite(n) ? Math.min(Math.max(n, 1), slides.length) : 1;
+  }
+  function show() {
+    const n = current();
+    slides.forEach((s, i) => s.classList.toggle('on', i === n - 1));
+    document.getElementById('bar').style.width = (n / slides.length) * 100 + '%';
+    document.getElementById('count').textContent = n + ' / ' + slides.length;
+  }
+  function go(delta) {
+    const n = Math.min(Math.max(current() + delta, 1), slides.length);
+    if (n !== current()) location.hash = '#' + n; else show();
+  }
+  function fit() {
+    const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+    const x = (innerWidth - 1920 * s) / 2, y = (innerHeight - 1080 * s) / 2;
+    stage.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+  }
+
+  addEventListener('hashchange', show);
+  addEventListener('resize', fit);
+  if (!print) {
+    addEventListener('keydown', (e) => {
+      if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); go(1); }
+      else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(-1); }
+      else if (e.key === 'Home') location.hash = '#1';
+      else if (e.key === 'End') location.hash = '#' + slides.length;
+    });
+    let touchX = null, swiped = false;
+    addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; swiped = false; }, { passive: true });
+    addEventListener('touchend', (e) => {
+      if (touchX === null) return;
+      const dx = e.changedTouches[0].clientX - touchX;
+      if (Math.abs(dx) > 40) { swiped = true; go(dx < 0 ? 1 : -1); }
+      touchX = null;
+    });
+    // Click: left third goes back, the rest goes forward.
+    addEventListener('click', (e) => {
+      if (swiped) { swiped = false; return; }
+      go(e.clientX < innerWidth / 3 ? -1 : 1);
+    });
+  }
+  fit();
+  show();
+</script>
+</body>
+</html>

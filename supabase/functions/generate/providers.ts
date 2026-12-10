@@ -6,7 +6,7 @@ export interface LlmProvider {
   complete(system: string, user: string, signal: AbortSignal): Promise<string>
 }
 
-const MAX_TOKENS = 8000
+const MAX_TOKENS = 24000
 
 function env(name: string): string | undefined {
   const value = Deno.env.get(name)?.trim()

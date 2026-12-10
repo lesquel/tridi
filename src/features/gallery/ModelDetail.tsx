@@ -3,10 +3,11 @@
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import StyleSwitcher from '@/features/viewer/StyleSwitcher'
 import { deleteModel, getModel, watchModels } from '@/lib/api'
 import { ensureUser } from '@/lib/supabase'
-import { STYLE_LABELS, type ModelRow, type ViewerApi } from '@/lib/types'
+import { STYLE_LABELS, type ModelData, type ModelRow, type Style, type ViewerApi } from '@/lib/types'
 import { LikeButton } from './LikeButton'
 import { useLikes } from './useLikes'
 
@@ -52,6 +53,21 @@ export function ModelDetail() {
   const viewer = useRef<ViewerApi | null>(null)
   const messageTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { liked, errors, toggle } = useLikes()
+  // Look picked on the stage, tied to the model it was picked for. A different
+  // model falls back to its own style without needing a reset effect.
+  const [look, setLook] = useState<{ modelId: string; style: Style } | null>(null)
+
+  const loaded = state.status === 'ready' ? state.model : null
+  const loadedId = loaded?.id
+  const ownStyle = loaded?.style
+  const parts = loaded?.parts
+  const scene = loaded?.scene
+  const viewStyle = look && look.modelId === loadedId ? look.style : ownStyle
+  // Built from the stable pieces so a like update does not rebuild the scene.
+  const viewModel = useMemo<ModelData | null>(
+    () => (viewStyle && parts && scene ? { style: viewStyle, parts, scene } : null),
+    [viewStyle, parts, scene],
+  )
 
   useEffect(() => {
     let alive = true
@@ -191,15 +207,22 @@ export function ModelDetail() {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
-        <div className="panel aspect-square w-full overflow-hidden lg:aspect-[4/3]">
-          <ModelViewer
-            model={model}
-            className="h-full w-full"
-            autoRotate
-            onReady={(api) => {
-              viewer.current = api
-              setViewerReady(true)
-            }}
+        <div className="min-w-0">
+          <div className="panel aspect-square w-full overflow-hidden lg:aspect-[4/3]">
+            <ModelViewer
+              model={viewModel ?? model}
+              className="h-full w-full"
+              autoRotate
+              onReady={(api) => {
+                viewer.current = api
+                setViewerReady(true)
+              }}
+            />
+          </div>
+          <StyleSwitcher
+            value={viewStyle ?? model.style}
+            onChange={(next) => setLook({ modelId: model.id, style: next })}
+            className="mt-4"
           />
         </div>
 
