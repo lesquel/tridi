@@ -1,0 +1,367 @@
+'use client'
+
+import dynamic from 'next/dynamic'
+import Link from 'next/link'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { generateModel, listMine, saveThumb, type ModelCard } from '@/lib/api'
+import { ensureUser } from '@/lib/supabase'
+import {
+  MAX_PROMPT,
+  STYLES,
+  STYLE_HINTS,
+  STYLE_LABELS,
+  type ModelRow,
+  type Style,
+  type ViewerApi,
+} from '@/lib/types'
+import { DEMO_MODEL } from './demoModel'
+import MyModels from './MyModels'
+
+const ModelViewer = dynamic(() => import('@/features/viewer/ModelViewer'), {
+  ssr: false,
+  loading: () => <StageLoading />,
+})
+
+const EXAMPLES = [
+  'Un robot jardinero',
+  'Una lámpara de escritorio encendida',
+  'Un gato astronauta',
+  'Un faro en una roca',
+  'Una taza de café humeante',
+]
+
+const WAIT_MESSAGES = ['Pensando la silueta', 'Eligiendo colores', 'Colocando las piezas', 'Ajustando la luz']
+const MESSAGE_SECONDS = 5
+const COUNTER_FROM = MAX_PROMPT - 40
+
+function StageLoading() {
+  return (
+    <div className="halftone flex h-full w-full items-center justify-center [--dot-size:10px] [--dot:#d9d9d9]">
+      <span className="bg-paper px-2 font-bold">Preparando el visor…</span>
+    </div>
+  )
+}
+
+/** File-safe name built from the prompt, without accents. */
+function slugify(text: string): string {
+  const slug = text
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48)
+  return slug || 'objeto'
+}
+
+function toCard(row: ModelRow, thumbPath: string): ModelCard {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    prompt: row.prompt,
+    style: row.style,
+    part_count: row.part_count,
+    thumb_path: thumbPath,
+    likes: row.likes,
+    created_at: row.created_at,
+  }
+}
+
+export default function Composer() {
+  const inputId = useId()
+  const hintId = useId()
+  const errorId = useId()
+
+  const [prompt, setPrompt] = useState('')
+  const [style, setStyle] = useState<Style>('suave')
+  const [working, setWorking] = useState(false)
+  const [elapsed, setElapsed] = useState(0)
+  const [result, setResult] = useState<ModelRow | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [mine, setMine] = useState<ModelCard[]>([])
+  const [viewerReady, setViewerReady] = useState(false)
+  const [downloading, setDownloading] = useState(false)
+
+  const inputRef = useRef<HTMLInputElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const viewerApi = useRef<ViewerApi | null>(null)
+  const publishedIds = useRef(new Set<string>())
+
+  // Create the anonymous session early and load the visitor's own models.
+  useEffect(() => {
+    let alive = true
+    ensureUser()
+      .then(() => listMine())
+      .then((res) => {
+        if (alive && res.ok) setMine(res.data)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!working) return
+    const startedAt = Date.now()
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 500)
+    return () => clearInterval(timer)
+  }, [working])
+
+  const handleReady = useCallback(
+    (api: ViewerApi) => {
+      viewerApi.current = api
+      setViewerReady(true)
+      if (!result || publishedIds.current.has(result.id)) return
+      publishedIds.current.add(result.id)
+      const row = result
+      // Saving the thumbnail is what publishes the model to the gallery.
+      api
+        .snapshot()
+        .then((png) => saveThumb(row.id, png))
+        .then((saved) => {
+          if (!saved.ok) return
+          setMine((list) => [toCard(row, saved.data), ...list.filter((item) => item.id !== row.id)])
+        })
+        .catch(() => {})
+    },
+    [result],
+  )
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault()
+    if (working) return
+    const text = prompt.trim()
+    if (!text) {
+      setError('Escribe una idea para empezar.')
+      inputRef.current?.focus()
+      return
+    }
+    setError(null)
+    setElapsed(0)
+    setWorking(true)
+    // On phones the stage sits below the composer; bring the waiting state into view.
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      stageRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }
+    const res = await generateModel(text, style)
+    setWorking(false)
+    if (res.ok) {
+      viewerApi.current = null
+      setViewerReady(false)
+      setResult(res.data)
+    } else {
+      setError(res.error)
+      inputRef.current?.focus()
+    }
+  }
+
+  async function downloadGlb() {
+    if (!viewerApi.current || !result || downloading) return
+    setDownloading(true)
+    try {
+      const blob = await viewerApi.current.exportGLB()
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${slugify(result.prompt)}.glb`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch {
+      setError('No se pudo preparar la descarga. Intenta de nuevo.')
+    } finally {
+      setDownloading(false)
+    }
+  }
+
+  function createAnother() {
+    viewerApi.current = null
+    setViewerReady(false)
+    setResult(null)
+    setPrompt('')
+    setError(null)
+    inputRef.current?.focus()
+  }
+
+  function fillExample(text: string) {
+    setPrompt(text)
+    setError(null)
+    inputRef.current?.focus()
+  }
+
+  const remaining = MAX_PROMPT - prompt.length
+  const waitMessage = WAIT_MESSAGES[Math.floor(elapsed / MESSAGE_SECONDS) % WAIT_MESSAGES.length]
+
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 py-5 lg:py-6">
+      <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
+        {/* Composer */}
+        <section aria-labelledby="home-title" className="min-w-0">
+          <h1 id="home-title" className="title text-[clamp(2.75rem,9vw,4.75rem)]">
+            Escribe una idea.{' '}
+            <span className="inline-block -rotate-2 bg-ink px-2 pt-1 text-paper">
+              Sale un <span className="text-tone">objeto 3D</span>.
+            </span>
+          </h1>
+          <p className="mt-3 max-w-[46ch] text-base font-medium sm:text-lg">
+            Una frase basta. En menos de un minuto tienes una pieza que puedes girar, descargar y compartir.
+          </p>
+
+          <form onSubmit={submit} className="mt-5 flex flex-col gap-4" noValidate>
+            <div>
+              <div className="mb-1.5 flex items-baseline justify-between gap-3">
+                <label htmlFor={inputId} className="text-base font-bold">
+                  Tu idea
+                </label>
+                <span
+                  className={`text-sm font-bold tabular-nums ${remaining <= 10 ? 'text-accent' : 'text-mute'} ${
+                    prompt.length >= COUNTER_FROM ? '' : 'invisible'
+                  }`}
+                  aria-hidden={prompt.length < COUNTER_FROM}
+                >
+                  {prompt.length}/{MAX_PROMPT}
+                </span>
+              </div>
+              <input
+                ref={inputRef}
+                id={inputId}
+                type="text"
+                className="field"
+                value={prompt}
+                maxLength={MAX_PROMPT}
+                placeholder="Un dragón bebé con alas pequeñas"
+                autoComplete="off"
+                enterKeyHint="go"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? errorId : undefined}
+                onChange={(e) => {
+                  setPrompt(e.target.value)
+                  if (error) setError(null)
+                }}
+              />
+              <div className="mt-2 min-h-6" aria-live="polite">
+                {error && (
+                  <p id={errorId} className="inline-block border-l-[6px] border-accent pl-2 text-sm font-bold text-accent">
+                    {error}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <fieldset className="min-w-0">
+              <legend className="mb-1.5 text-base font-bold">Estilo</legend>
+              <div className="flex flex-wrap gap-2">
+                {STYLES.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className="chip"
+                    aria-pressed={style === key}
+                    aria-describedby={style === key ? hintId : undefined}
+                    onClick={() => setStyle(key)}
+                  >
+                    {STYLE_LABELS[key]}
+                  </button>
+                ))}
+              </div>
+              <p id={hintId} className="mt-2 text-sm text-mute">
+                {STYLE_HINTS[style]}
+              </p>
+            </fieldset>
+
+            <div>
+              <p className="mb-1.5 text-sm font-bold">O prueba con una de estas</p>
+              <div className="flex flex-wrap gap-2">
+                {EXAMPLES.map((text) => (
+                  <button
+                    key={text}
+                    type="button"
+                    onClick={() => fillExample(text)}
+                    className="min-h-11 border-2 border-ink bg-paper px-3 text-sm font-medium hover:bg-tone"
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button type="submit" className="btn-accent w-full text-lg sm:w-auto sm:self-start sm:px-8" disabled={working}>
+              {working ? 'Creando…' : 'Crear objeto'}
+            </button>
+          </form>
+        </section>
+
+        {/* Stage */}
+        <section aria-label="Escenario" className="min-w-0 lg:justify-self-end lg:w-full">
+          <div className="mx-auto w-full max-w-[34rem] lg:max-w-[min(100%,calc(100dvh-17rem))] lg:min-w-[20rem]">
+            <div ref={stageRef} className="panel relative aspect-square w-full scroll-mt-4 overflow-hidden lg:rotate-[0.6deg]">
+              <ModelViewer
+                key={result?.id ?? 'demo'}
+                model={result ?? DEMO_MODEL}
+                className="h-full w-full"
+                autoRotate
+                onReady={handleReady}
+              />
+
+              {!result && !working && (
+                <span className="pointer-events-none absolute left-3 top-3 -rotate-2 border-[3px] border-ink bg-tone px-2 py-0.5 text-sm font-bold">
+                  Robot de muestra
+                </span>
+              )}
+
+              {working && (
+                <div className="absolute inset-0 flex items-center justify-center bg-paper/85">
+                  <div className="speedlines spin-slow pointer-events-none absolute -inset-1/4" aria-hidden />
+                  <div className="pop-in panel relative mx-4 -rotate-2 px-5 py-4 text-center">
+                    <p className="title text-4xl sm:text-5xl">{waitMessage}…</p>
+                    <p className="mt-2 text-base font-bold tabular-nums">
+                      <span className="bg-accent px-1.5 text-paper">{elapsed} s</span> Suele tardar entre 20 y 60.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Fixed-height area so the page does not jump between states. */}
+            <div className="mt-4 min-h-[8.5rem] sm:min-h-[6.5rem]">
+              <p className="sr-only" role="status" aria-live="polite">
+                {working ? `${waitMessage}…` : result ? `Listo: ${result.prompt}` : ''}
+              </p>
+              {result && !working ? (
+                <>
+                  <p className="line-clamp-2 text-base font-bold">
+                    <span className="mr-1 text-accent" aria-hidden>
+                      ▶
+                    </span>
+                    {result.prompt}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-3">
+                    <button type="button" className="btn" onClick={downloadGlb} disabled={!viewerReady || downloading}>
+                      {downloading ? 'Preparando…' : 'Descargar .glb'}
+                    </button>
+                    <Link href={`/m/${result.id}`} className="btn-ghost">
+                      Ver página del modelo
+                    </Link>
+                    <button type="button" className="btn-ghost" onClick={createAnother}>
+                      Crear otro
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm text-mute">
+                  {working
+                    ? 'Puedes dejar esta pestaña abierta; el objeto aparece aquí cuando esté listo.'
+                    : 'Arrastra para girarlo. Tu objeto aparecerá aquí.'}
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <MyModels models={mine} />
+    </div>
+  )
+}
