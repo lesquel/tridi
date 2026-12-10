@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
-import type { ModelData, ViewerApi } from '@/lib/types'
+import type { Animation, ModelData, ViewerApi } from '@/lib/types'
 import { buildModel, type BuiltModel } from './buildModel'
 
 const FOV = 35
@@ -12,6 +12,13 @@ const VIEW_DIR = new THREE.Vector3(0.75, 0.5, 1).normalize()
 // bring the 0..2-ish numbers of SceneSettings back to an intuitive brightness.
 const SUN_GAIN = 2.6
 const AMBIENT_GAIN = 2.0
+const TAU = Math.PI * 2
+
+/** Smooth 0..1 ramp. */
+function ease(t: number): number {
+  const c = Math.min(Math.max(t, 0), 1)
+  return c * c * (3 - 2 * c)
+}
 
 /** Camera distance at which a sphere of `radius` fits a view of `aspect`. */
 function fitDistance(radius: number, aspect: number): number {
@@ -40,6 +47,21 @@ export class ViewerStage {
   private rigDisposables: { dispose(): void }[] = []
   private center = new THREE.Vector3()
   private radius = 1
+
+  /**
+   * Wraps the parts and their decor. Motion presets move only this group, so
+   * its identity transform is the rest pose and the ground and lights stay put.
+   */
+  private readonly actor = new THREE.Group()
+  private animation: Animation = 'ninguna'
+  private animationStart = 0
+  /** Lowest point of the model on its vertical axis: pivot for squash and sway. */
+  private readonly pivot = new THREE.Vector3()
+  private modelHeight = 1
+  private readonly animOffset = new THREE.Vector3()
+  private readonly animEuler = new THREE.Euler()
+  private readonly animScale = new THREE.Vector3(1, 1, 1)
+  private readonly animScratch = new THREE.Vector3()
 
   private frame = 0
   private onScreen = true
@@ -74,6 +96,9 @@ export class ViewerStage {
     this.controls.addEventListener('end', this.onDragEnd)
     canvas.addEventListener('wheel', this.onWheel, { passive: true })
 
+    this.actor.name = 'actor'
+    this.scene.add(this.actor)
+
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
     this.reducedMotion.addEventListener('change', this.syncAutoRotate)
 
@@ -98,10 +123,14 @@ export class ViewerStage {
 
     const built = buildModel(model)
     this.built = built
-    this.scene.add(built.parts, built.decor)
+    this.actor.add(built.parts, built.decor)
 
     const size = built.box.getSize(new THREE.Vector3())
     built.box.getCenter(this.center)
+    this.pivot.set(this.center.x, built.box.min.y, this.center.z)
+    this.modelHeight = Math.max(size.y, 0.01)
+    // The chosen preset stays selected, but it restarts from the rest pose.
+    this.animationStart = performance.now()
     this.radius = Math.max(size.length() / 2, 0.01)
     const r = this.radius
     const settings = model.scene
@@ -182,6 +211,16 @@ export class ViewerStage {
     this.syncAutoRotate()
   }
 
+  /** Plays a motion preset in a loop. Does not touch the scene or the camera. */
+  setAnimation(name: Animation) {
+    if (this.disposed || name === this.animation) return
+    this.animation = name
+    this.animationStart = performance.now()
+    this.resetActor()
+    this.syncAutoRotate()
+    this.render()
+  }
+
   readonly api: ViewerApi = {
     snapshot: () => this.snapshot(),
     exportGLB: () => this.exportGLB(),
@@ -210,7 +249,7 @@ export class ViewerStage {
 
   private clearModel() {
     if (this.built) {
-      this.scene.remove(this.built.parts, this.built.decor)
+      this.actor.remove(this.built.parts, this.built.decor)
       this.built.dispose()
       this.built = null
     }
@@ -221,6 +260,88 @@ export class ViewerStage {
     }
     for (const d of this.rigDisposables) d.dispose()
     this.rigDisposables = []
+    this.resetActor()
+  }
+
+  /** Puts the model group back at its rest transform. */
+  private resetActor() {
+    this.actor.position.set(0, 0, 0)
+    this.actor.rotation.set(0, 0, 0)
+    this.actor.scale.set(1, 1, 1)
+  }
+
+  /** Poses the model group for the current preset at time `now` (ms). */
+  private applyAnimation(now: number) {
+    if (this.animation === 'ninguna' || !this.built) {
+      this.resetActor()
+      return
+    }
+    const t = Math.max(0, (now - this.animationStart) / 1000)
+    const h = this.modelHeight
+    const offset = this.animOffset.set(0, 0, 0)
+    const euler = this.animEuler.set(0, 0, 0)
+    const scale = this.animScale.set(1, 1, 1)
+
+    switch (this.animation) {
+      case 'girar':
+        // One turn every 4 seconds.
+        euler.y = ((t % 4) / 4) * TAU
+        break
+      case 'flotar': {
+        const w = (t / 3.2) * TAU
+        offset.y = h * 0.06 * (0.5 - 0.5 * Math.cos(w))
+        euler.z = 0.045 * Math.sin(w * 0.5)
+        euler.x = 0.03 * Math.sin(w * 0.75)
+        break
+      }
+      case 'rebotar': {
+        // Parabolic hop: 0 on the ground, 1 at the top.
+        const p = (t % 0.9) / 0.9
+        const air = 4 * p * (1 - p)
+        const impact = Math.pow(1 - air, 4)
+        const sy = 1 - 0.2 * impact + 0.07 * air
+        const sxz = 1 / Math.sqrt(sy)
+        offset.y = h * 0.28 * air
+        scale.set(sxz, sy, sxz)
+        break
+      }
+      case 'saltar': {
+        // 1.6 s cycle: crouch, push off, flight, landing squash, rest.
+        const c = t % 1.6
+        let sy = 1
+        if (c < 0.3) {
+          sy = 1 - 0.2 * ease(c / 0.3)
+        } else if (c < 0.4) {
+          sy = 0.8 + 0.3 * ease((c - 0.3) / 0.1)
+        } else if (c < 1.0) {
+          const q = (c - 0.4) / 0.6
+          offset.y = h * 0.35 * 4 * q * (1 - q)
+          sy = 1.1 - 0.1 * ease(q * 2)
+        } else if (c < 1.25) {
+          sy = 1 - 0.14 * Math.sin(((c - 1.0) / 0.25) * Math.PI)
+        }
+        const sxz = 1 / Math.sqrt(sy)
+        scale.set(sxz, sy, sxz)
+        break
+      }
+      case 'bailar': {
+        // Two beats per second: one full sway (left and right) every second.
+        const w = t * TAU
+        euler.z = 0.13 * Math.sin(w)
+        euler.y = 0.16 * Math.sin(w + Math.PI / 3)
+        const sy = 1 - 0.05 * (0.5 - 0.5 * Math.cos(w * 2))
+        const sxz = 1 / Math.sqrt(sy)
+        scale.set(sxz, sy, sxz)
+        break
+      }
+    }
+
+    // Rotate and scale around the base pivot: T(pivot + offset) * R * S * T(-pivot).
+    const actor = this.actor
+    actor.rotation.copy(euler)
+    actor.scale.copy(scale)
+    const moved = this.animScratch.copy(this.pivot).multiply(scale).applyQuaternion(actor.quaternion)
+    actor.position.copy(this.pivot).add(offset).sub(moved)
   }
 
   /** Puts `camera` at the default fitted three-quarter view. */
@@ -263,6 +384,7 @@ export class ViewerStage {
   private readonly tick = () => {
     this.frame = requestAnimationFrame(this.tick)
     this.controls.update()
+    if (this.animation !== 'ninguna') this.applyAnimation(performance.now())
     this.render()
   }
 
@@ -279,8 +401,13 @@ export class ViewerStage {
   }
 
   private readonly syncAutoRotate = () => {
+    // A motion preset replaces the camera turn; the preset itself is an explicit
+    // choice, so it plays even under prefers-reduced-motion.
     this.controls.autoRotate =
-      this.wantAutoRotate && !this.dragging && !this.reducedMotion.matches
+      this.wantAutoRotate &&
+      !this.dragging &&
+      !this.reducedMotion.matches &&
+      this.animation === 'ninguna'
   }
 
   private readonly onDragStart = () => {
@@ -319,6 +446,8 @@ export class ViewerStage {
     if (!ctx) return Promise.reject(new Error('2D canvas is not available'))
 
     try {
+      // Capture the rest pose, not a frame of the running preset.
+      this.resetActor()
       renderer.setPixelRatio(1)
       renderer.setSize(SNAPSHOT_SIZE, SNAPSHOT_SIZE, false)
       renderer.render(this.scene, snapCamera)
@@ -326,6 +455,7 @@ export class ViewerStage {
     } finally {
       renderer.setPixelRatio(pixelRatio)
       renderer.setSize(size.x, size.y, false)
+      this.applyAnimation(performance.now())
       this.render()
     }
 
@@ -340,7 +470,20 @@ export class ViewerStage {
   /** Exports the parts only: no ground, lights, outlines or edge lines. */
   private async exportGLB(): Promise<Blob> {
     if (!this.built) throw new Error('There is no model to export')
-    const result = await new GLTFExporter().parseAsync(this.built.parts, { binary: true })
+    // Export from the rest pose. The exporter reads world matrices on later
+    // ticks too, so the pose is held until it finishes.
+    const playing = this.animation
+    this.animation = 'ninguna'
+    this.resetActor()
+    let result: ArrayBuffer | { [key: string]: unknown }
+    try {
+      result = await new GLTFExporter().parseAsync(this.built.parts, { binary: true })
+    } finally {
+      if (!this.disposed && this.animation === 'ninguna') {
+        this.animation = playing
+        this.syncAutoRotate()
+      }
+    }
     if (!(result instanceof ArrayBuffer)) throw new Error('GLB export did not return binary data')
     return new Blob([result], { type: 'model/gltf-binary' })
   }

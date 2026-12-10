@@ -1,8 +1,8 @@
-import { ensureUser, supabase, THUMBS_BUCKET } from './supabase'
+import { ensureUser, isAnonymous, supabase, THUMBS_BUCKET } from './supabase'
 import type { ModelRow, Result, Style } from './types'
 
-const COLUMNS = 'id,user_id,prompt,style,parts,scene,part_count,thumb_path,likes,created_at'
-const LIST_COLUMNS = 'id,user_id,prompt,style,part_count,thumb_path,likes,created_at'
+const COLUMNS = 'id,user_id,prompt,description,published,style,parts,scene,part_count,thumb_path,likes,created_at'
+const LIST_COLUMNS = 'id,user_id,prompt,description,published,style,part_count,thumb_path,likes,created_at'
 export const PAGE_SIZE = 12
 
 /** Model row without the heavy parts and scene columns, for lists. */
@@ -70,10 +70,23 @@ export async function saveThumb(modelId: string, png: Blob): Promise<Result<stri
   return { ok: true, data: path }
 }
 
-/** Public gallery, newest first. `page` starts at 0. */
-export async function listModels(page = 0, sort: 'new' | 'top' = 'new'): Promise<Result<ModelCard[]>> {
+export interface GalleryFilters {
+  /** Free text matched against the prompt and the description. */
+  q?: string
+  style?: Style | null
+}
+
+/** Public gallery: published models only. `page` starts at 0. */
+export async function listModels(
+  page = 0,
+  sort: 'new' | 'top' = 'new',
+  filters: GalleryFilters = {},
+): Promise<Result<ModelCard[]>> {
   const from = page * PAGE_SIZE
-  const query = supabase().from('models').select(LIST_COLUMNS).not('thumb_path', 'is', null)
+  let query = supabase().from('models').select(LIST_COLUMNS).eq('published', true)
+  if (filters.style) query = query.eq('style', filters.style)
+  const q = (filters.q ?? '').replace(/[%_,()\\*]/g, ' ').trim().slice(0, 60)
+  if (q) query = query.or(`prompt.ilike.%${q}%,description.ilike.%${q}%`)
   const ordered =
     sort === 'top'
       ? query.order('likes', { ascending: false }).order('created_at', { ascending: false })
@@ -81,6 +94,28 @@ export async function listModels(page = 0, sort: 'new' | 'top' = 'new'): Promise
   const { data, error } = await ordered.range(from, from + PAGE_SIZE - 1)
   if (error) return { ok: false, error: 'No se pudo cargar la galería.' }
   return { ok: true, data: data as ModelCard[] }
+}
+
+/**
+ * Shares a model in the public gallery, or takes it back. Only account
+ * holders may publish: for an anonymous visitor this returns `needsAccount`.
+ */
+export async function publishModel(
+  modelId: string,
+  published: boolean,
+): Promise<Result<boolean> & { needsAccount?: boolean }> {
+  if (published && (await isAnonymous())) {
+    return { ok: false, error: 'Crea una cuenta para publicar en la galería.', needsAccount: true }
+  }
+  const sb = supabase()
+  let { error } = await sb.from('models').update({ published }).eq('id', modelId)
+  if (error) {
+    // The token may predate the account upgrade: refresh it and try once more.
+    await sb.auth.refreshSession()
+    error = (await sb.from('models').update({ published }).eq('id', modelId)).error
+  }
+  if (error) return { ok: false, error: 'No se pudo cambiar la publicación.' }
+  return { ok: true, data: published }
 }
 
 /** Models made by the current visitor, newest first. */
@@ -116,13 +151,28 @@ export async function myLikes(): Promise<Set<string>> {
   return new Set((data ?? []).map((row) => row.model_id as string))
 }
 
-/** Adds or removes the visitor's like. Returns the new liked state. */
-export async function setLike(modelId: string, liked: boolean): Promise<Result<boolean>> {
+/**
+ * Adds or removes the like. Voting needs an account: for an anonymous
+ * visitor this returns `needsAccount`.
+ */
+export async function setLike(
+  modelId: string,
+  liked: boolean,
+): Promise<Result<boolean> & { needsAccount?: boolean }> {
+  if (await isAnonymous()) {
+    return { ok: false, error: 'Crea una cuenta para votar.', needsAccount: true }
+  }
   const userId = await ensureUser()
-  const table = supabase().from('likes')
-  const { error } = liked
-    ? await table.upsert({ model_id: modelId, user_id: userId }, { ignoreDuplicates: true })
-    : await table.delete().eq('model_id', modelId).eq('user_id', userId)
+  const sb = supabase()
+  const run = () =>
+    liked
+      ? sb.from('likes').upsert({ model_id: modelId, user_id: userId }, { ignoreDuplicates: true })
+      : sb.from('likes').delete().eq('model_id', modelId).eq('user_id', userId)
+  let { error } = await run()
+  if (error) {
+    await sb.auth.refreshSession()
+    error = (await run()).error
+  }
   if (error) return { ok: false, error: 'No se pudo guardar tu voto.' }
   return { ok: true, data: liked }
 }

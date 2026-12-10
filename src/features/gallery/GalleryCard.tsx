@@ -42,6 +42,11 @@ export function GalleryCard({ card, liked, fresh, error, onToggleLike }: Gallery
         <p className="line-clamp-2 min-h-[2.6em] px-3 pt-2 text-sm leading-[1.3] font-semibold break-words sm:text-base">
           {card.prompt}
         </p>
+        {card.description && (
+          <p className="text-mute line-clamp-2 px-3 pt-1 text-xs leading-snug break-words sm:text-sm">
+            {card.description}
+          </p>
+        )}
       </Link>
       <div className="flex items-center justify-between gap-2 px-3 pt-1 pb-3">
         <span className="text-mute min-w-0 truncate text-sm">{STYLE_LABELS[card.style] ?? card.style}</span>

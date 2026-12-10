@@ -128,7 +128,7 @@ async function handle(req: Request): Promise<Response> {
   }
 
   // 5. Clean.
-  const { parts, scene } = clean(extractJson(text), style)
+  const { parts, scene, description } = clean(extractJson(text), style)
   if (parts.length < MIN_PARTS) {
     console.error(`generate: ${provider.name} returned ${parts.length} valid parts`)
     return fail(ERRORS.incomplete, 502)
@@ -137,7 +137,7 @@ async function handle(req: Request): Promise<Response> {
   // 6. Store.
   const { data: model, error: insertError } = await admin
     .from('models')
-    .insert({ user_id: user.id, prompt, style, parts, scene, part_count: parts.length })
+    .insert({ user_id: user.id, prompt, style, parts, scene, description, part_count: parts.length })
     .select('*')
     .single()
   if (insertError) throw new Error(`insert failed: ${insertError.message}`)

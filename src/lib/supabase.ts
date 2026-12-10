@@ -44,3 +44,14 @@ export function thumbUrl(path: string | null): string | null {
   if (!path) return null
   return supabase().storage.from(THUMBS_BUCKET).getPublicUrl(path).data.publicUrl
 }
+
+/** True while the visitor has no account (anonymous session or none). */
+export async function isAnonymous(): Promise<boolean> {
+  const { data } = await supabase().auth.getSession()
+  return !data.session || data.session.user.is_anonymous === true
+}
+
+/** Asks the header's account button to open the sign-in dialog. */
+export function requestLogin(): void {
+  window.dispatchEvent(new CustomEvent('tridi:login'))
+}

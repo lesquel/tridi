@@ -96,6 +96,22 @@ export default function AccountButton() {
   // A linked social identity may leave the top-level email empty.
   const displayEmail = user?.email || (user?.user_metadata?.email as string | undefined) || 'Mi cuenta'
   const signedIn = !!user && user.is_anonymous !== true
+  const rawName = user?.user_metadata?.display_name
+  const displayName = typeof rawName === 'string' && rawName.trim() ? rawName.trim() : null
+
+  // Other features ask for the sign-in dialog through requestLogin().
+  useEffect(() => {
+    if (signedIn) return
+    const onLogin = () => {
+      const dialog = dialogRef.current
+      if (!dialog || dialog.open) return
+      setError(null)
+      dialog.showModal()
+      emailRef.current?.focus()
+    }
+    window.addEventListener('tridi:login', onLogin)
+    return () => window.removeEventListener('tridi:login', onLogin)
+  }, [signedIn])
 
   function openDialog() {
     setError(null)
@@ -147,6 +163,8 @@ export default function AccountButton() {
           return
         }
         if (data.user) setUser(data.user)
+        // The current token still carries is_anonymous; the database checks that claim.
+        await sb.auth.refreshSession()
         closeDialog()
         return
       }
@@ -218,7 +236,7 @@ export default function AccountButton() {
           aria-label={`Cuenta de ${displayEmail}`}
           onClick={() => setMenuOpen((open) => !open)}
         >
-          <span className="truncate">{shortName(displayEmail)}</span>
+          <span className="truncate">{shortName(displayName ?? displayEmail)}</span>
         </button>
       ) : (
         <button type="button" className={TRIGGER_CLASS} aria-haspopup="dialog" onClick={openDialog}>
@@ -230,6 +248,9 @@ export default function AccountButton() {
         <div id={menuId} className="panel absolute right-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] p-3">
           <p className="text-sm text-mute">Tu cuenta</p>
           <p className="mb-3 break-all font-bold">{displayEmail}</p>
+          <a href="/cuenta" className="btn-ghost mb-2 w-full" onClick={() => setMenuOpen(false)}>
+            Mi cuenta
+          </a>
           <button type="button" className="btn-ghost w-full" disabled={busy} onClick={onSignOut}>
             {busy ? 'Saliendo…' : 'Salir'}
           </button>

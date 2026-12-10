@@ -62,9 +62,26 @@ export interface ModelRow extends ModelData {
   user_id: string
   prompt: string
   part_count: number
+  /** One sentence written by the LLM; null on older models. */
+  description: string | null
+  /** True once an account holder shares the model in the gallery. */
+  published: boolean
   thumb_path: string | null
   likes: number
   created_at: string
+}
+
+/** Motion presets the viewer can play on any model. */
+export const ANIMATIONS = ['ninguna', 'girar', 'flotar', 'rebotar', 'saltar', 'bailar'] as const
+export type Animation = (typeof ANIMATIONS)[number]
+
+export const ANIMATION_LABELS: Record<Animation, string> = {
+  ninguna: 'Quieto',
+  girar: 'Girar',
+  flotar: 'Flotar',
+  rebotar: 'Rebotar',
+  saltar: 'Saltar',
+  bailar: 'Bailar',
 }
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string }

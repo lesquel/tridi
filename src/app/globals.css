@@ -694,3 +694,104 @@ body {
     animation-timing-function: step-end;
   }
 }
+
+/* ---------- Studio workspace ---------- */
+
+/* Text / photo switch: two joined tabs. */
+.seg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.35rem 0.9rem;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.1;
+  cursor: pointer;
+  user-select: none;
+}
+
+.seg:hover {
+  background: var(--tone);
+}
+
+.seg[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* Style picker tile: label plus a short hint, inverted when selected. */
+.style-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  min-width: 0;
+  min-height: 4.5rem;
+  padding: 0.4rem 0.45rem;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 80ms ease-out;
+}
+
+.style-tile:hover {
+  background: var(--tone);
+}
+
+.style-tile:active {
+  transform: translate(2px, 2px);
+}
+
+.style-tile-hint {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+
+.style-tile[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 3px 3px 0 var(--accent);
+}
+
+.style-tile[aria-pressed="true"] .style-tile-hint {
+  color: var(--paper);
+}
+
+/* Compact toolbar buttons where a mouse is in use; touch layouts keep 44px. */
+.btn.tool,
+.btn-ghost.tool {
+  font-size: 0.875rem;
+  padding: 0.4rem 0.8rem;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.btn.tool {
+  box-shadow: 3px 3px 0 var(--accent);
+}
+
+.btn.tool:disabled,
+.btn-ghost.tool:disabled,
+.btn-ghost.tool[aria-disabled="true"] {
+  box-shadow: none;
+}
+
+@media (min-width: 1024px) and (pointer: fine) {
+  .btn.tool,
+  .btn-ghost.tool {
+    min-height: 38px;
+  }
+}
+
+.studio-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink) transparent;
+}

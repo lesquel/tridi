@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import type { ModelData, ViewerApi } from '@/lib/types'
+import type { Animation, ModelData, ViewerApi } from '@/lib/types'
 import { ViewerStage } from './ViewerStage'
 
 interface Props {
@@ -10,11 +10,19 @@ interface Props {
   className?: string
   /** Default true. Stops while the visitor drags. */
   autoRotate?: boolean
+  /** Motion preset played in a loop. Default 'ninguna'. */
+  animation?: Animation
   /** Called once per model, after its first frame is drawn. */
   onReady?: (api: ViewerApi) => void
 }
 
-export default function ModelViewer({ model, className, autoRotate = true, onReady }: Props) {
+export default function ModelViewer({
+  model,
+  className,
+  autoRotate = true,
+  animation = 'ninguna',
+  onReady,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<ViewerStage | null>(null)
   const onReadyRef = useRef(onReady)
@@ -48,6 +56,11 @@ export default function ModelViewer({ model, className, autoRotate = true, onRea
   useEffect(() => {
     stageRef.current?.setAutoRotate(autoRotate)
   }, [autoRotate])
+
+  // Forwarded on its own so a new preset never rebuilds the scene or the camera.
+  useEffect(() => {
+    stageRef.current?.setAnimation(animation)
+  }, [animation])
 
   return (
     <div

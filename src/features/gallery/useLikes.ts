@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { myLikes, setLike } from '@/lib/api'
+import { requestLogin } from '@/lib/supabase'
 
 const ERROR_MS = 4000
 
 /**
  * Likes of the current visitor. `toggle` flips the like optimistically and
- * rolls back (set and count) when the request fails.
+ * rolls back (set and count) when the request fails or needs an account.
  */
 export function useLikes() {
   const [liked, setLiked] = useState<Set<string>>(() => new Set())
@@ -74,7 +75,11 @@ export function useLikes() {
     let message: string | null = null
     try {
       const res = await setLike(id, next)
-      if (!res.ok) message = res.error
+      if (!res.ok) {
+        message = res.needsAccount ? 'Crea una cuenta para votar.' : res.error
+        // Voting needs an account: open the header's sign-in dialog.
+        if (res.needsAccount) requestLogin()
+      }
     } catch {
       message = 'No se pudo guardar tu voto.'
     }

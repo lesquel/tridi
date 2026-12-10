@@ -44,8 +44,10 @@ Answer format: one JSON object, no prose, no markdown, exactly this shape (examp
     "ground": "#c9d6c1",
     "ambient": 0.9,
     "light": { "color": "#ffffff", "intensity": 2, "dir": [3, 5, 4] }
-  }
-}`
+  },
+  "description": "..."
+}
+- "description" is one sentence in Spanish, at most 140 characters, that describes the finished object for a gallery card (what it is and one or two visual traits); no quotes, no emojis, no mention of primitives or of being generated.`
 
 const ART_DIRECTION: Record<Style, string> = {
   suave:

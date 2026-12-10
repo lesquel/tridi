@@ -4,10 +4,18 @@ import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import AnimationPicker from '@/features/viewer/AnimationPicker'
 import StyleSwitcher from '@/features/viewer/StyleSwitcher'
-import { deleteModel, getModel, watchModels } from '@/lib/api'
-import { ensureUser } from '@/lib/supabase'
-import { STYLE_LABELS, type ModelData, type ModelRow, type Style, type ViewerApi } from '@/lib/types'
+import { deleteModel, getModel, publishModel, watchModels } from '@/lib/api'
+import { ensureUser, requestLogin } from '@/lib/supabase'
+import {
+  STYLE_LABELS,
+  type Animation,
+  type ModelData,
+  type ModelRow,
+  type Style,
+  type ViewerApi,
+} from '@/lib/types'
 import { LikeButton } from './LikeButton'
 import { useLikes } from './useLikes'
 
@@ -56,6 +64,9 @@ export function ModelDetail() {
   // Look picked on the stage, tied to the model it was picked for. A different
   // model falls back to its own style without needing a reset effect.
   const [look, setLook] = useState<{ modelId: string; style: Style } | null>(null)
+  // Same idea for the motion preset: it resets when the model id changes.
+  const [motion, setMotion] = useState<{ modelId: string; animation: Animation } | null>(null)
+  const [publishing, setPublishing] = useState(false)
 
   const loaded = state.status === 'ready' ? state.model : null
   const loadedId = loaded?.id
@@ -91,7 +102,7 @@ export function ModelDetail() {
         setState({ status: 'missing', error: 'Este modelo fue borrado.' })
         return
       }
-      setState((prev) => (prev.status === 'ready' ? { status: 'ready', model: { ...prev.model, likes: row.likes } } : prev))
+      setState((prev) => (prev.status === 'ready' ? { status: 'ready', model: { ...prev.model, likes: row.likes, published: row.published ?? prev.model.published } } : prev))
     })
     return () => {
       alive = false
@@ -188,6 +199,32 @@ export function ModelDetail() {
     }
   }
 
+  const togglePublished = async () => {
+    if (publishing) return
+    setPublishing(true)
+    const next = !model.published
+    try {
+      const res = await publishModel(model.id, next)
+      if (res.ok) {
+        setState((prev) =>
+          prev.status === 'ready' ? { status: 'ready', model: { ...prev.model, published: res.data } } : prev,
+        )
+        flash(res.data ? 'Publicado en la galería' : 'Quitado de la galería')
+      } else if (res.needsAccount) {
+        flash('Crea una cuenta para publicar en la galería.')
+        requestLogin()
+      } else {
+        flash(res.error)
+      }
+    } catch {
+      flash('No se pudo cambiar la publicación.')
+    } finally {
+      setPublishing(false)
+    }
+  }
+
+  const animation: Animation = motion && motion.modelId === model.id ? motion.animation : 'ninguna'
+
   const remove = async () => {
     setDeleting(true)
     let error = 'No se pudo borrar el modelo.'
@@ -213,6 +250,7 @@ export function ModelDetail() {
               model={viewModel ?? model}
               className="h-full w-full"
               autoRotate
+              animation={animation}
               onReady={(api) => {
                 viewer.current = api
                 setViewerReady(true)
@@ -224,10 +262,16 @@ export function ModelDetail() {
             onChange={(next) => setLook({ modelId: model.id, style: next })}
             className="mt-4"
           />
+          <AnimationPicker
+            value={animation}
+            onChange={(next) => setMotion({ modelId: model.id, animation: next })}
+            className="mt-4"
+          />
         </div>
 
         <div className="min-w-0">
           <h1 className="title break-words text-4xl sm:text-5xl">{model.prompt}</h1>
+          {model.description && <p className="text-mute mt-3 max-w-prose break-words">{model.description}</p>}
           <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-1">
             <div className="flex gap-2">
               <dt className="text-mute">Estilo</dt>
@@ -264,6 +308,22 @@ export function ModelDetail() {
           <p role="status" aria-live="polite" className="mt-3 min-h-6 text-sm font-semibold">
             {errors[model.id] ?? message}
           </p>
+
+          {isOwner && (
+            <div className="panel mt-2 flex flex-wrap items-center justify-between gap-3 p-4">
+              <p className="min-w-0 font-semibold">
+                {model.published ? 'Publicado en la galería' : 'Privado: solo tú lo ves con el enlace'}
+              </p>
+              <button
+                type="button"
+                className={`btn min-h-11 ${model.published ? 'btn-ghost' : 'btn-accent'}`}
+                onClick={togglePublished}
+                disabled={publishing}
+              >
+                {publishing ? 'Guardando…' : model.published ? 'Quitar de la galería' : 'Publicar en la galería'}
+              </button>
+            </div>
+          )}
 
           <div className="border-ink mt-4 flex flex-wrap items-center gap-3 border-t-[3px] pt-5">
             <Link href="/" className="btn btn-accent inline-flex min-h-11 items-center">

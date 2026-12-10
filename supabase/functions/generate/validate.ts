@@ -102,11 +102,28 @@ function cleanScene(raw: unknown): SceneSettings {
   }
 }
 
+const MAX_DESCRIPTION = 200
+
+/** Short gallery text written by the LLM, or null when it is missing or unusable. */
+function cleanDescription(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const text = raw
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_DESCRIPTION)
+    .trim()
+  return text || null
+}
+
 /**
  * Turns whatever the LLM answered into data the viewer can draw safely.
  * Never throws: unusable parts are dropped and the scene falls back to defaults.
  */
-export function clean(raw: unknown, style: Style): { parts: Part[]; scene: SceneSettings } {
+export function clean(
+  raw: unknown,
+  style: Style,
+): { parts: Part[]; scene: SceneSettings; description: string | null } {
   const root = isRecord(raw) ? raw : {}
   const list: unknown[] = Array.isArray(raw) ? raw : Array.isArray(root.parts) ? root.parts : []
 
@@ -116,5 +133,5 @@ export function clean(raw: unknown, style: Style): { parts: Part[]; scene: Scene
     if (part) parts.push(part)
     if (parts.length >= MAX_PARTS) break
   }
-  return { parts, scene: cleanScene(root.scene) }
+  return { parts, scene: cleanScene(root.scene), description: cleanDescription(root.description) }
 }
