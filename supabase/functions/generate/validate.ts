@@ -60,7 +60,8 @@ function cleanPart(raw: unknown, style: Style): Part | null {
 
   let size: Vec3 | null
   if (style === 'pixel') size = [0.1, 0.1, 0.1]
-  else size = vec3(raw.size, 0.01, 3)
+  // Clay parts thinner than 0.06 melt away when the renderer fuses them.
+  else size = vec3(raw.size, style === 'arcilla' ? 0.06 : 0.01, 3)
   if (!size) return null
 
   let rot: Vec3 | null
@@ -70,7 +71,10 @@ function cleanPart(raw: unknown, style: Style): Part | null {
 
   const part: Part = { shape, pos, size, rot, color: hex(raw.color) ?? DEFAULT_COLOR }
 
-  if (raw.glow !== undefined && raw.glow !== null) {
+  if (style === 'arcilla') {
+    // Clay never emits light, whatever the model answered.
+    part.glow = 0
+  } else if (raw.glow !== undefined && raw.glow !== null) {
     if (!finite(raw.glow)) return null
     const glow = clamp(raw.glow, 0, 3)
     if (glow > 0) part.glow = glow

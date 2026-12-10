@@ -11,13 +11,13 @@ export default function MyModels({ models }: { models: ModelCard[] }) {
       <h2 id="mine-title" className="title text-3xl sm:text-4xl">
         Tus objetos
       </h2>
-      <ul className="-mx-4 mt-3 flex gap-4 overflow-x-auto px-4 pb-4 pt-1">
+      <ul className="-mx-4 mt-3 flex gap-4 overflow-x-auto px-4 pb-4 pt-2">
         {models.map((model) => {
           const src = thumbUrl(model.thumb_path)
           return (
             <li key={model.id} className="w-36 shrink-0 sm:w-40">
               <Link href={`/m/${model.id}`} className="group block">
-                <div className="panel halftone aspect-square overflow-hidden [--dot-size:8px] [--dot:#d9d9d9] group-hover:-translate-y-0.5">
+                <div className="panel card-lift halftone aspect-square overflow-hidden [--dot-size:8px] [--dot:#d9d9d9]">
                   {src && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={src} alt="" width={160} height={160} loading="lazy" className="h-full w-full object-cover" />

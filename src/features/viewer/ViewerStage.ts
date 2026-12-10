@@ -137,7 +137,7 @@ export class ViewerStage {
     cam.near = r * 0.1
     cam.far = r * 12
     cam.updateProjectionMatrix()
-    sun.shadow.radius = model.style === 'suave' ? 6 : 3
+    sun.shadow.radius = model.style === 'suave' || model.style === 'arcilla' ? 6 : 3
     sun.shadow.bias = -0.0004
     sun.shadow.normalBias = 0.02 * r
     rig.add(sun, sun.target)

@@ -223,6 +223,437 @@ body {
   animation: pop-in 180ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
 
+/* ---------- Motion kit ---------- */
+
+/* Chips: quick tilt when selected. */
+@keyframes chip-tilt {
+  0% {
+    transform: rotate(0) scale(1);
+  }
+  40% {
+    transform: rotate(-5deg) scale(1.1);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.chip[aria-pressed="true"] {
+  animation: chip-tilt 260ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+/* Example ideas: small tag that presses into its shadow. */
+.tag {
+  box-shadow: 3px 3px 0 var(--ink);
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
+}
+
+.tag:active {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.field {
+  transition:
+    transform 120ms ease-out,
+    box-shadow 120ms ease-out;
+}
+
+.field:focus {
+  transform: translate(-2px, -2px);
+  box-shadow: 7px 7px 0 var(--ink);
+}
+
+/* Header: ink underline wipe and wordmark wobble. */
+.nav-link {
+  position: relative;
+}
+
+.nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0.6rem;
+  right: 0.6rem;
+  bottom: 5px;
+  height: 3px;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 180ms cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.nav-link:hover::after,
+.nav-link:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.nav-link[aria-current="page"]::after {
+  display: none;
+}
+
+@keyframes wobble {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: rotate(-5deg) scale(1.06);
+  }
+  55% {
+    transform: rotate(4deg) scale(1.03);
+  }
+  80% {
+    transform: rotate(-2deg);
+  }
+}
+
+.wordmark:hover > span {
+  animation: wobble 420ms ease-in-out;
+}
+
+/* Home page load: headline slams in, then the panels settle. */
+@keyframes slam-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-22px) scale(1.3) rotate(-6deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(2px) scale(0.96) rotate(1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes settle-in {
+  0% {
+    opacity: 0;
+    transform: translate(-8px, -12px) rotate(-1.2deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(2px, 2px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.slam {
+  display: inline-block;
+  animation: slam-in 280ms cubic-bezier(0.3, 1.3, 0.5, 1) backwards;
+}
+
+.slam-2 {
+  animation-delay: 170ms;
+}
+
+.settle {
+  animation: settle-in 300ms cubic-bezier(0.2, 0.9, 0.3, 1) 400ms backwards;
+}
+
+.settle-2 {
+  animation-delay: 500ms;
+}
+
+/* Corner screentone that fades out, to sit behind a headline. */
+.tone-corner {
+  background-image: radial-gradient(var(--ink) 24%, transparent 26%);
+  background-size: 9px 9px;
+  -webkit-mask-image: radial-gradient(circle at 100% 0, #000 0, transparent 70%);
+  mask-image: radial-gradient(circle at 100% 0, #000 0, transparent 70%);
+  opacity: 0.28;
+}
+
+/* Waiting stage. */
+.wait-shape {
+  opacity: 0;
+  animation: wait-shape 6s linear infinite;
+  animation-delay: var(--d, 0s);
+}
+
+.wait-shape svg * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.wait-part {
+  animation: wait-part 6s cubic-bezier(0.2, 1.3, 0.4, 1) infinite;
+  animation-delay: var(--d, 0s);
+}
+
+@keyframes wait-shape {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-70deg);
+  }
+  5% {
+    opacity: 1;
+    transform: scale(1.14) rotate(-10deg);
+  }
+  9% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1) rotate(28deg);
+  }
+  33%,
+  100% {
+    opacity: 0;
+    transform: scale(1.5) rotate(48deg);
+  }
+}
+
+@keyframes wait-part {
+  0% {
+    transform: translate(var(--dx, 0), var(--dy, 0));
+  }
+  9%,
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes sfx-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(-12deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.14) rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.sfx-pop {
+  animation: sfx-pop 320ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+}
+
+.wait-bar-fill {
+  transform-origin: left center;
+  transition: transform 600ms linear;
+}
+
+@keyframes bar-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.wait-bar-pulse {
+  animation: bar-pulse 900ms ease-in-out infinite;
+}
+
+/* Reveal of a new model. */
+@keyframes flash-wipe {
+  0%,
+  30% {
+    clip-path: polygon(0 0, 140% 0, 140% 100%, -40% 100%);
+  }
+  100% {
+    clip-path: polygon(140% 0, 140% 0, 140% 100%, 100% 100%);
+  }
+}
+
+.flash-wipe {
+  animation: flash-wipe 560ms cubic-bezier(0.6, 0, 0.3, 1) both;
+}
+
+@keyframes impact-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  15% {
+    transform: translate(-6px, 4px);
+  }
+  35% {
+    transform: translate(5px, -4px);
+  }
+  55% {
+    transform: translate(-4px, 2px);
+  }
+  75% {
+    transform: translate(2px, -1px);
+  }
+}
+
+.impact-shake {
+  animation: impact-shake 380ms linear 160ms;
+}
+
+@keyframes listo-burst {
+  0% {
+    opacity: 0;
+    transform: scale(0) rotate(-30deg);
+  }
+  14% {
+    opacity: 1;
+    transform: scale(1.22) rotate(8deg);
+  }
+  22%,
+  80% {
+    opacity: 1;
+    transform: scale(1) rotate(-5deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5) rotate(10deg);
+  }
+}
+
+@keyframes listo-static {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.listo-burst {
+  animation: listo-burst 1250ms cubic-bezier(0.3, 1.2, 0.5, 1) 220ms both;
+}
+
+/* Gallery. */
+.card-lift {
+  transition:
+    transform 140ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    box-shadow 140ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@media (hover: hover) {
+  .card-lift:hover,
+  .group:hover > .card-lift {
+    transform: translate(-3px, -4px) rotate(-1deg);
+    box-shadow: 10px 11px 0 var(--ink);
+  }
+}
+
+@keyframes stamp-in {
+  0% {
+    opacity: 0;
+    transform: scale(1.15) rotate(-3deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.97) rotate(0.6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.stamp-in {
+  animation: stamp-in 360ms cubic-bezier(0.3, 1.2, 0.5, 1) backwards;
+}
+
+@keyframes stamp-mark {
+  0% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.stamp-mark {
+  animation: stamp-mark 260ms ease-out 260ms backwards;
+}
+
+@keyframes heart-pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.55) rotate(-10deg);
+  }
+  70% {
+    transform: scale(0.9);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.heart-pop {
+  animation: heart-pop 380ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes ink-dot {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--a, 0deg)) translateY(-4px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a, 0deg)) translateY(-22px) scale(0.3);
+  }
+}
+
+.ink-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 9999px;
+  background: var(--accent);
+  pointer-events: none;
+  animation: ink-dot 360ms ease-out both;
+}
+
+/* Skeleton: screentone drifting by exactly two dots, so the loop is seamless. */
+@keyframes halftone-drift {
+  to {
+    transform: translate(16px, 16px);
+  }
+}
+
+.halftone-drift {
+  background-color: var(--tone);
+  animation: halftone-drift 900ms linear infinite;
+}
+
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(1.45);
+  }
+}
+
+.live-dot {
+  animation: live-pulse 1.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -231,5 +662,35 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .spin-slow,
+  .wait-shape,
+  .wait-part,
+  .wait-bar-pulse,
+  .halftone-drift,
+  .live-dot,
+  .impact-shake,
+  .chip[aria-pressed="true"],
+  .wordmark:hover > span {
+    animation: none;
+  }
+
+  .wait-shape:first-child {
+    opacity: 1;
+  }
+
+  .card-lift:hover,
+  .group:hover > .card-lift,
+  .field:focus {
+    transform: none;
+  }
+
+  /* Still shown for a moment, without movement. */
+  .listo-burst {
+    animation-name: listo-static;
+    animation-duration: 1200ms !important;
+    animation-delay: 0s;
+    animation-timing-function: step-end;
   }
 }

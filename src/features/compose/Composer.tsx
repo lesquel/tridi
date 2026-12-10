@@ -16,7 +16,9 @@ import {
   type ViewerApi,
 } from '@/lib/types'
 import { DEMO_MODEL } from './demoModel'
+import ImageInput from './ImageInput'
 import MyModels from './MyModels'
+import WaitingStage from './WaitingStage'
 
 const ModelViewer = dynamic(() => import('@/features/viewer/ModelViewer'), {
   ssr: false,
@@ -35,6 +37,13 @@ const WAIT_MESSAGES = ['Pensando la silueta', 'Eligiendo colores', 'Colocando la
 const MESSAGE_SECONDS = 5
 const COUNTER_FROM = MAX_PROMPT - 40
 const PUBLISH_RETRY_MS = 1500
+
+// Twelve-point burst behind the "¡Listo!" mark.
+const BURST_POINTS = Array.from({ length: 24 }, (_, i) => {
+  const radius = i % 2 === 0 ? 48 : 34
+  const angle = (Math.PI * i) / 12
+  return `${(50 + radius * Math.sin(angle)).toFixed(1)},${(50 - radius * Math.cos(angle)).toFixed(1)}`
+}).join(' ')
 
 function StageLoading() {
   return (
@@ -75,6 +84,7 @@ export default function Composer() {
   const errorId = useId()
 
   const [prompt, setPrompt] = useState('')
+  const [image, setImage] = useState<string | null>(null)
   const [style, setStyle] = useState<Style>('suave')
   const [working, setWorking] = useState(false)
   const [elapsed, setElapsed] = useState(0)
@@ -86,6 +96,8 @@ export default function Composer() {
   // Look picked on the stage, tied to the model it was picked for. A different
   // model falls back to its own style without needing a reset effect.
   const [look, setLook] = useState<{ modelKey: string; style: Style } | null>(null)
+  // Model whose arrival is being celebrated. Set once per new model, cleared when the burst ends.
+  const [revealId, setRevealId] = useState<string | null>(null)
 
   const stageModel = result ?? DEMO_MODEL
   const stageKey = result?.id ?? 'demo'
@@ -171,8 +183,8 @@ export default function Composer() {
     event?.preventDefault()
     if (working) return
     const text = prompt.trim()
-    if (!text) {
-      setError('Escribe una idea para empezar.')
+    if (!text && !image) {
+      setError('Escribe una idea o añade una foto para empezar.')
       inputRef.current?.focus()
       return
     }
@@ -183,12 +195,13 @@ export default function Composer() {
     if (window.matchMedia('(max-width: 1023px)').matches) {
       stageRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     }
-    const res = await generateModel(text, style)
+    const res = await generateModel(text, style, image)
     setWorking(false)
     if (res.ok) {
       viewerApi.current = null
       setViewerReady(false)
       setResult(res.data)
+      setRevealId(res.data.id)
     } else {
       setError(res.error)
       inputRef.current?.focus()
@@ -232,23 +245,25 @@ export default function Composer() {
 
   const remaining = MAX_PROMPT - prompt.length
   const waitMessage = WAIT_MESSAGES[Math.floor(elapsed / MESSAGE_SECONDS) % WAIT_MESSAGES.length]
+  const revealing = !working && result !== null && revealId === result.id
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-5 lg:py-6">
       <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
         {/* Composer */}
-        <section aria-labelledby="home-title" className="min-w-0">
+        <section aria-labelledby="home-title" className="relative isolate min-w-0">
+          <div className="tone-corner pointer-events-none absolute -top-3 right-0 -z-10 h-40 w-48" aria-hidden />
           <h1 id="home-title" className="title text-[clamp(2.75rem,9vw,4.75rem)]">
-            Escribe una idea.{' '}
-            <span className="inline-block -rotate-2 bg-ink px-2 pt-1 text-paper">
+            <span className="slam">Escribe una idea.</span>{' '}
+            <span className="slam slam-2 inline-block -rotate-2 bg-ink px-2 pt-1 text-paper">
               Sale un <span className="text-tone">objeto 3D</span>.
             </span>
           </h1>
-          <p className="mt-3 max-w-[46ch] text-base font-medium sm:text-lg">
+          <p className="settle mt-3 max-w-[46ch] text-base font-medium sm:text-lg">
             Una frase basta. En menos de un minuto tienes una pieza que puedes girar, descargar y compartir.
           </p>
 
-          <form onSubmit={submit} className="mt-5 flex flex-col gap-4" noValidate>
+          <form onSubmit={submit} className="settle mt-5 flex flex-col gap-4" noValidate>
             <div>
               <div className="mb-1.5 flex items-baseline justify-between gap-3">
                 <label htmlFor={inputId} className="text-base font-bold">
@@ -310,6 +325,8 @@ export default function Composer() {
               </p>
             </fieldset>
 
+            <ImageInput value={image} onChange={setImage} disabled={working} />
+
             <div>
               <p className="mb-1.5 text-sm font-bold">O prueba con una de estas</p>
               <div className="flex flex-wrap gap-2">
@@ -318,7 +335,7 @@ export default function Composer() {
                     key={text}
                     type="button"
                     onClick={() => fillExample(text)}
-                    className="min-h-11 border-2 border-ink bg-paper px-3 text-sm font-medium hover:bg-tone"
+                    className="tag min-h-11 border-2 border-ink bg-paper px-3 text-sm font-medium hover:bg-tone"
                   >
                     {text}
                   </button>
@@ -334,8 +351,13 @@ export default function Composer() {
 
         {/* Stage */}
         <section aria-label="Escenario" className="min-w-0 lg:justify-self-end lg:w-full">
-          <div className="mx-auto w-full max-w-[34rem] lg:max-w-[min(100%,calc(100dvh-17rem))] lg:min-w-[20rem]">
-            <div ref={stageRef} className="panel relative aspect-square w-full scroll-mt-4 overflow-hidden lg:rotate-[0.6deg]">
+          <div className="settle settle-2 mx-auto w-full max-w-[34rem] lg:max-w-[min(100%,calc(100dvh-17rem))] lg:min-w-[20rem]">
+            <div
+              ref={stageRef}
+              className={`panel relative aspect-square w-full scroll-mt-4 overflow-hidden lg:rotate-[0.6deg] ${
+                revealing ? 'impact-shake' : ''
+              }`}
+            >
               <ModelViewer
                 key={stageKey}
                 model={viewModel}
@@ -350,14 +372,19 @@ export default function Composer() {
                 </span>
               )}
 
-              {working && (
-                <div className="absolute inset-0 flex items-center justify-center bg-paper/85">
-                  <div className="speedlines spin-slow pointer-events-none absolute -inset-1/4" aria-hidden />
-                  <div className="pop-in panel relative mx-4 -rotate-2 px-5 py-4 text-center">
-                    <p className="title text-4xl sm:text-5xl">{waitMessage}…</p>
-                    <p className="mt-2 text-base font-bold tabular-nums">
-                      <span className="bg-accent px-1.5 text-paper">{elapsed} s</span> Suele tardar entre 20 y 60.
-                    </p>
+              {working && <WaitingStage elapsed={elapsed} message={waitMessage} />}
+
+              {revealing && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden>
+                  <div className="flash-wipe absolute inset-0 bg-paper" />
+                  <div className="listo-burst relative h-44 w-44 sm:h-52 sm:w-52" onAnimationEnd={() => setRevealId(null)}>
+                    <svg viewBox="0 0 100 100" className="h-full w-full overflow-visible">
+                      <polygon points={BURST_POINTS} fill="var(--ink)" transform="translate(3 3)" />
+                      <polygon points={BURST_POINTS} fill="var(--tone)" stroke="var(--ink)" strokeWidth="2.5" strokeLinejoin="round" />
+                    </svg>
+                    <span className="title absolute inset-0 flex items-center justify-center pt-1 text-4xl sm:text-5xl">
+                      ¡Listo!
+                    </span>
                   </div>
                 </div>
               )}

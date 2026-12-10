@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { ModelData, Part, Shape, Style } from '@/lib/types'
+import { buildClay } from './clay'
 
 /** Scene objects built from one ModelData. Call `dispose` before dropping it. */
 export interface BuiltModel {
@@ -33,6 +34,8 @@ const DETAIL: Record<Style, Detail> = {
   anime: { radial: 32, sphereW: 32, sphereH: 24, capSegments: 8, torusTube: 16, torusRing: 48 },
   bloques: { radial: 24, sphereW: 24, sphereH: 16, capSegments: 6, torusTube: 12, torusRing: 32 },
   pixel: { radial: 12, sphereW: 12, sphereH: 8, capSegments: 3, torusTube: 6, torusRing: 12 },
+  // Clay is meshed by clay.ts and never reads this entry.
+  arcilla: { radial: 48, sphereW: 48, sphereH: 32, capSegments: 12, torusTube: 24, torusRing: 64 },
 }
 
 /** Unit primitive: fits a 1x1x1 cube centered on its own origin, Y up. */
@@ -130,7 +133,60 @@ function applyTransform(obj: THREE.Object3D, part: Part, scale = 1) {
   obj.position.set(finite(part.pos?.[0], 0), finite(part.pos?.[1], 0), finite(part.pos?.[2], 0))
 }
 
+/** Clay: every part fused into one smooth mesh with per-vertex colors. */
+function buildClayModel(model: ModelData): BuiltModel {
+  const parts = new THREE.Group()
+  parts.name = 'model'
+  const decor = new THREE.Group()
+  decor.name = 'decor'
+  const disposables: { dispose(): void }[] = []
+
+  const source = (model.parts ?? []).filter((part) => part && part.shape in SHAPE_SET)
+  if (source.length > 0) {
+    const clay = buildClay(source)
+    if (clay.indices.length > 0) {
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.BufferAttribute(clay.positions, 3))
+      geometry.setAttribute('normal', new THREE.BufferAttribute(clay.normals, 3))
+      geometry.setAttribute('color', new THREE.BufferAttribute(clay.colors, 3))
+      geometry.setIndex(new THREE.BufferAttribute(clay.indices, 1))
+      geometry.computeBoundingBox()
+      geometry.computeBoundingSphere()
+      const material = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.85,
+        metalness: 0,
+      })
+      disposables.push(geometry, material)
+
+      const mesh = new THREE.Mesh(geometry, material)
+      mesh.name = 'clay'
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      parts.add(mesh)
+    }
+  }
+
+  parts.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(parts)
+  if (box.isEmpty()) box.set(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, 1, 0.5))
+
+  return {
+    parts,
+    decor,
+    box,
+    // Glow is ignored in clay.
+    glowSources: [],
+    dispose() {
+      parts.clear()
+      decor.clear()
+      for (const d of disposables) d.dispose()
+    },
+  }
+}
+
 export function buildModel(model: ModelData): BuiltModel {
+  if (model.style === 'arcilla') return buildClayModel(model)
   const style = model.style
   const detail = DETAIL[style] ?? DETAIL.suave
   const disposables: { dispose(): void }[] = []

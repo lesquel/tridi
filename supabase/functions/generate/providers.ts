@@ -3,7 +3,28 @@
 
 export interface LlmProvider {
   name: string
-  complete(system: string, user: string, signal: AbortSignal): Promise<string>
+  /** `image` is an optional reference picture as a base64 data URL. */
+  complete(system: string, user: string, signal: AbortSignal, image?: string): Promise<string>
+}
+
+/** OpenAI-style user content: plain text, or text plus the reference picture. */
+function chatUserContent(user: string, image?: string): unknown {
+  if (!image) return user
+  return [
+    { type: 'text', text: user },
+    { type: 'image_url', image_url: { url: image } },
+  ]
+}
+
+/** Anthropic user content: the picture goes first as a base64 source block. */
+function anthropicUserContent(user: string, image?: string): unknown {
+  if (!image) return user
+  const match = /^data:(image\/[a-z]+);base64,(.+)$/.exec(image)
+  if (!match) throw new Error('The reference image is not a base64 data URL')
+  return [
+    { type: 'image', source: { type: 'base64', media_type: match[1], data: match[2] } },
+    { type: 'text', text: user },
+  ]
 }
 
 const MAX_TOKENS = 24000
@@ -52,7 +73,7 @@ function chatContent(provider: string, data: Record<string, unknown>): string {
 function deepseek(): LlmProvider {
   return {
     name: 'deepseek',
-    async complete(system, user, signal) {
+    async complete(system, user, signal, image) {
       const data = await postJson(
         'deepseek',
         'https://api.deepseek.com/chat/completions',
@@ -61,7 +82,7 @@ function deepseek(): LlmProvider {
           model: env('DEEPSEEK_MODEL') ?? 'deepseek-flash',
           messages: [
             { role: 'system', content: system },
-            { role: 'user', content: user },
+            { role: 'user', content: chatUserContent(user, image) },
           ],
           response_format: { type: 'json_object' },
           max_tokens: MAX_TOKENS,
@@ -77,7 +98,7 @@ function deepseek(): LlmProvider {
 function anthropic(): LlmProvider {
   return {
     name: 'anthropic',
-    async complete(system, user, signal) {
+    async complete(system, user, signal, image) {
       const data = await postJson(
         'anthropic',
         'https://api.anthropic.com/v1/messages',
@@ -86,7 +107,7 @@ function anthropic(): LlmProvider {
           model: env('ANTHROPIC_MODEL') ?? 'claude-sonnet-5-5',
           max_tokens: MAX_TOKENS,
           system,
-          messages: [{ role: 'user', content: user }],
+          messages: [{ role: 'user', content: anthropicUserContent(user, image) }],
         },
         signal,
       )
@@ -104,7 +125,7 @@ function anthropic(): LlmProvider {
 function openai(): LlmProvider {
   return {
     name: 'openai',
-    async complete(system, user, signal) {
+    async complete(system, user, signal, image) {
       const base = (env('OPENAI_BASE_URL') ?? 'https://api.openai.com/v1').replace(/\/+$/, '')
       const key = env('OPENAI_API_KEY') // local servers may not need one
       const data = await postJson(
@@ -115,7 +136,7 @@ function openai(): LlmProvider {
           model: requireEnv('OPENAI_MODEL'),
           messages: [
             { role: 'system', content: system },
-            { role: 'user', content: user },
+            { role: 'user', content: chatUserContent(user, image) },
           ],
           response_format: { type: 'json_object' },
         },

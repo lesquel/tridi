@@ -17,9 +17,9 @@ interface GalleryCardProps {
 export function GalleryCard({ card, liked, fresh, error, onToggleLike }: GalleryCardProps) {
   const src = thumbUrl(card.thumb_path)
   return (
-    <li className="panel relative flex min-w-0 flex-col">
+    <li className={`panel card-lift relative flex min-w-0 flex-col ${fresh ? 'stamp-in' : ''}`}>
       {fresh && (
-        <span className="bg-accent text-paper border-ink font-display absolute -top-3 -right-2 z-10 rotate-6 border-[3px] px-2 py-0.5 text-sm">
+        <span className="stamp-mark bg-accent text-paper border-ink font-display absolute -top-3 -right-2 z-10 rotate-6 border-[3px] px-2 py-0.5 text-sm">
           Nuevo
         </span>
       )}

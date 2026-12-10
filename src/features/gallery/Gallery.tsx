@@ -158,7 +158,7 @@ export function Gallery() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <span className="border-ink bg-paper inline-flex items-center gap-2 border-[3px] px-2.5 py-1 text-sm font-semibold">
-            <span aria-hidden="true" className="bg-accent h-2.5 w-2.5 rounded-full motion-safe:animate-pulse" />
+            <span aria-hidden="true" className="live-dot bg-accent h-2.5 w-2.5 rounded-full" />
             En vivo
           </span>
           <div role="group" aria-label="Orden de la galería" className="flex gap-2">
@@ -181,7 +181,9 @@ export function Gallery() {
         <div className={GRID} role="status" aria-live="polite" aria-label="Cargando la galería">
           {Array.from({ length: 8 }, (_, i) => (
             <div key={i} className="panel">
-              <div className="halftone bg-tone aspect-square w-full motion-safe:animate-pulse" />
+              <div className="border-ink relative aspect-square w-full overflow-hidden border-b-[3px]">
+                <div className="halftone halftone-drift absolute -inset-4" />
+              </div>
               <div className="space-y-2 p-3">
                 <div className="bg-tone h-4 w-4/5" />
                 <div className="bg-tone h-4 w-2/5" />

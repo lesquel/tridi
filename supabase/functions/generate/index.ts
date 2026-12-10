@@ -4,11 +4,12 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { buildSystemPrompt, buildUserPrompt } from './prompts.ts'
 import { extractJson, pickProvider } from './providers.ts'
-import { HOURLY_LIMIT, MAX_PROMPT, MIN_PARTS, STYLES } from './types.ts'
+import { HOURLY_LIMIT, IMAGE_ONLY_PROMPT, MAX_IMAGE_CHARS, MAX_PROMPT, MIN_PARTS, STYLES } from './types.ts'
 import type { Style } from './types.ts'
 import { clean } from './validate.ts'
 
 const LLM_TIMEOUT_MS = 110_000
+const IMAGE_DATA_URL = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -19,6 +20,7 @@ const CORS = {
 const ERRORS = {
   auth: 'Inicia sesión de nuevo recargando la página.',
   input: 'Escribe un texto de hasta 200 caracteres.',
+  image: 'La imagen no es válida. Usa una foto JPG o PNG.',
   limit: 'Llegaste al límite de 20 modelos por hora.',
   incomplete: 'El modelo devolvió una figura incompleta. Intenta de nuevo.',
   generic: 'No se pudo generar el modelo. Intenta de nuevo.',
@@ -63,7 +65,7 @@ async function handle(req: Request): Promise<Response> {
   // 2. Input.
   const body = await req.json().catch(() => null)
   // Control characters (NUL included) become spaces before the length check.
-  const prompt =
+  const rawPrompt: string =
     typeof body?.prompt === 'string'
       ? body.prompt
           .replace(/[\u0000-\u001f\u007f]/g, ' ')
@@ -71,9 +73,18 @@ async function handle(req: Request): Promise<Response> {
           .trim()
       : ''
   const style: unknown = body?.style
-  if (prompt.length < 1 || prompt.length > MAX_PROMPT || !isStyle(style)) {
-    return fail(ERRORS.input, 400)
+  // Optional reference picture. It is sent to the LLM only: never stored, never logged.
+  let image: string | undefined
+  if (body?.image !== undefined && body?.image !== null) {
+    if (typeof body.image !== 'string' || body.image.length > MAX_IMAGE_CHARS || !IMAGE_DATA_URL.test(body.image)) {
+      return fail(ERRORS.image, 400)
+    }
+    image = body.image
   }
+  if (rawPrompt.length > MAX_PROMPT || !isStyle(style)) return fail(ERRORS.input, 400)
+  // A picture alone is enough; without one the text is required.
+  if (!rawPrompt && !image) return fail(ERRORS.input, 400)
+  const prompt = rawPrompt || IMAGE_ONLY_PROMPT
 
   // 3. Rate limit. The attempt is recorded before the LLM call and attempts
   // are counted, so parallel requests, failed generations and deleted models
@@ -96,7 +107,12 @@ async function handle(req: Request): Promise<Response> {
   const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS)
   let text: string
   try {
-    text = await provider.complete(buildSystemPrompt(style), buildUserPrompt(prompt), controller.signal)
+    text = await provider.complete(
+      buildSystemPrompt(style),
+      buildUserPrompt(prompt, image !== undefined),
+      controller.signal,
+      image,
+    )
   } catch (cause) {
     if (controller.signal.aborted) throw new Error(`${provider.name} timed out after ${LLM_TIMEOUT_MS} ms`)
     throw cause
