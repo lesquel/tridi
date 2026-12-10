@@ -60,6 +60,14 @@ export default function AccountButton() {
       if (active) setUser(data.session?.user ?? null)
     })
     // Keep this callback synchronous: awaiting auth calls inside it can deadlock auth-js.
+    // Back from a provider that is already linked to another account: the
+    // link failed, so sign in to that existing account instead.
+    const back = new URLSearchParams(`${window.location.search.slice(1)}&${window.location.hash.slice(1)}`)
+    if (back.get('error_code') === 'identity_already_exists') {
+      window.history.replaceState(null, '', window.location.pathname)
+      const provider = (sessionStorage.getItem('tridi-oauth') ?? 'github') as Provider
+      void sb.auth.signInWithOAuth({ provider, options: { redirectTo: window.location.origin } })
+    }
     const { data } = sb.auth.onAuthStateChange((_event, session) => {
       if (active) setUser(session?.user ?? null)
     })
@@ -85,7 +93,9 @@ export default function AccountButton() {
     }
   }, [menuOpen])
 
-  const signedIn = !!user && user.is_anonymous !== true && !!user.email
+  // A linked social identity may leave the top-level email empty.
+  const displayEmail = user?.email || (user?.user_metadata?.email as string | undefined) || 'Mi cuenta'
+  const signedIn = !!user && user.is_anonymous !== true
 
   function openDialog() {
     setError(null)
@@ -165,6 +175,7 @@ export default function AccountButton() {
     const credentials = { provider, options: { redirectTo: window.location.origin } }
     try {
       const { data } = await sb.auth.getSession()
+      sessionStorage.setItem('tridi-oauth', provider)
       if (data.session?.user.is_anonymous) {
         // Linking keeps the objects of the anonymous user; it redirects on success.
         const linked = await sb.auth.linkIdentity(credentials)
@@ -204,10 +215,10 @@ export default function AccountButton() {
           className={TRIGGER_CLASS}
           aria-expanded={menuOpen}
           aria-controls={menuId}
-          aria-label={`Cuenta de ${user.email}`}
+          aria-label={`Cuenta de ${displayEmail}`}
           onClick={() => setMenuOpen((open) => !open)}
         >
-          <span className="truncate">{shortName(user.email ?? '')}</span>
+          <span className="truncate">{shortName(displayEmail)}</span>
         </button>
       ) : (
         <button type="button" className={TRIGGER_CLASS} aria-haspopup="dialog" onClick={openDialog}>
@@ -218,7 +229,7 @@ export default function AccountButton() {
       {signedIn && menuOpen && (
         <div id={menuId} className="panel absolute right-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] p-3">
           <p className="text-sm text-mute">Tu cuenta</p>
-          <p className="mb-3 break-all font-bold">{user.email}</p>
+          <p className="mb-3 break-all font-bold">{displayEmail}</p>
           <button type="button" className="btn-ghost w-full" disabled={busy} onClick={onSignOut}>
             {busy ? 'Saliendo…' : 'Salir'}
           </button>

@@ -233,6 +233,7 @@ export default function Composer() {
     setViewerReady(false)
     setResult(null)
     setPrompt('')
+    setImage(null)
     setError(null)
     inputRef.current?.focus()
   }

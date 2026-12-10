@@ -60,8 +60,8 @@ function cleanPart(raw: unknown, style: Style): Part | null {
 
   let size: Vec3 | null
   if (style === 'pixel') size = [0.1, 0.1, 0.1]
-  // Clay parts thinner than 0.06 melt away when the renderer fuses them.
-  else size = vec3(raw.size, style === 'arcilla' ? 0.06 : 0.01, 3)
+  // Clay parts thinner than 0.1 melt away when the renderer fuses them.
+  else size = vec3(raw.size, style === 'arcilla' ? 0.1 : 0.01, 3)
   if (!size) return null
 
   let rot: Vec3 | null

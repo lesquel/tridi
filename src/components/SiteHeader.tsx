@@ -18,8 +18,8 @@ export default function SiteHeader() {
 
   return (
     <header className="border-b-[3px] border-ink bg-paper">
-      <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-2">
-        <Link href="/" className="wordmark title flex min-h-11 items-center gap-2 text-4xl" aria-label="Tridi, inicio">
+      <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-4">
+        <Link href="/" className="wordmark title flex min-h-11 items-center gap-2 text-3xl sm:text-4xl" aria-label="Tridi, inicio">
           <span className="inline-block -rotate-3 bg-accent px-2 pt-1 text-paper">Tridi</span>
         </Link>
         <nav aria-label="Principal" className="flex items-center gap-1 sm:gap-2">
@@ -30,7 +30,7 @@ export default function SiteHeader() {
                 key={href}
                 href={href}
                 aria-current={current ? 'page' : undefined}
-                className={`nav-link flex min-h-11 items-center border-[3px] px-3 text-base font-bold ${
+                className={`nav-link flex min-h-11 items-center border-[3px] px-2 text-sm font-bold sm:px-3 sm:text-base ${
                   current ? 'border-ink bg-ink text-paper' : 'border-transparent hover:border-ink'
                 }`}
               >
