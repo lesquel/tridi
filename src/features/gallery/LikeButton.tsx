@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, type CSSProperties } from 'react'
+import { useMessages } from '@/lib/i18n'
+import { messages } from './messages'
 
 const DOT_ANGLES = [0, 60, 120, 180, 240, 300]
 
@@ -13,6 +15,7 @@ interface LikeButtonProps {
 
 /** Toggle button with the like count. Selected look comes from `.chip[aria-pressed]`. */
 export function LikeButton({ liked, count, onToggle, className = '' }: LikeButtonProps) {
+  const t = useMessages(messages)
   // Only a like made here bursts; hearts already liked on load stay still.
   const [burst, setBurst] = useState(false)
   const popping = burst && liked
@@ -21,8 +24,8 @@ export function LikeButton({ liked, count, onToggle, className = '' }: LikeButto
     <button
       type="button"
       aria-pressed={liked}
-      aria-label={`Me gusta, ${count} ${count === 1 ? 'voto' : 'votos'}`}
-      title="Me gusta"
+      aria-label={t.likeLabel(count)}
+      title={t.like}
       onClick={() => {
         setBurst(!liked)
         onToggle()

@@ -7,9 +7,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import AnimationPicker from '@/features/viewer/AnimationPicker'
 import StyleSwitcher from '@/features/viewer/StyleSwitcher'
 import { deleteModel, getModel, publishModel, watchModels } from '@/lib/api'
+import { useLang, useMessages, type Lang } from '@/lib/i18n'
 import { ensureUser, requestLogin } from '@/lib/supabase'
 import {
-  STYLE_LABELS,
   type Animation,
   type ModelData,
   type ModelRow,
@@ -17,22 +17,33 @@ import {
   type ViewerApi,
 } from '@/lib/types'
 import { LikeButton } from './LikeButton'
+import { messages } from './messages'
 import { useLikes } from './useLikes'
+
+function ViewerLoading() {
+  const t = useMessages(messages)
+  return (
+    <div className="halftone bg-tone flex h-full w-full items-center justify-center">
+      <span className="bg-paper border-ink border-[3px] px-3 py-1 font-semibold">{t.loadingViewer}</span>
+    </div>
+  )
+}
 
 const ModelViewer = dynamic(() => import('@/features/viewer/ModelViewer'), {
   ssr: false,
-  loading: () => (
-    <div className="halftone bg-tone flex h-full w-full items-center justify-center">
-      <span className="bg-paper border-ink border-[3px] px-3 py-1 font-semibold">Cargando el visor…</span>
-    </div>
-  ),
+  loading: () => <ViewerLoading />,
 })
 
-const DATE_FORMAT = new Intl.DateTimeFormat('es-EC', {
-  dateStyle: 'long',
-  timeStyle: 'short',
-  timeZone: 'America/Guayaquil',
-})
+const dateFormat = (locale: string) =>
+  new Intl.DateTimeFormat(locale, {
+    dateStyle: 'long',
+    timeStyle: 'short',
+    timeZone: 'America/Guayaquil',
+  })
+const DATE_FORMATS: Record<Lang, Intl.DateTimeFormat> = {
+  es: dateFormat(messages.es.dateLocale),
+  en: dateFormat(messages.en.dateLocale),
+}
 
 function slugify(text: string): string {
   const slug = text
@@ -61,6 +72,13 @@ export function ModelDetail() {
   const viewer = useRef<ViewerApi | null>(null)
   const messageTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { liked, errors, toggle } = useLikes()
+  const lang = useLang()
+  const t = useMessages(messages)
+  // Latest dictionary for callbacks that must not re-run when the language changes.
+  const tRef = useRef(t)
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
   // Look picked on the stage, tied to the model it was picked for. A different
   // model falls back to its own style without needing a reset effect.
   const [look, setLook] = useState<{ modelId: string; style: Style } | null>(null)
@@ -88,7 +106,7 @@ export function ModelDetail() {
         setState(res.ok ? { status: 'ready', model: res.data } : { status: 'missing', error: res.error })
       })
       .catch(() => {
-        if (alive) setState({ status: 'missing', error: 'No se pudo cargar el modelo.' })
+        if (alive) setState({ status: 'missing', error: tRef.current.loadModelError })
       })
     ensureUser()
       .then((uid) => {
@@ -99,7 +117,7 @@ export function ModelDetail() {
     const unsubscribe = watchModels((row, event) => {
       if (row.id !== id) return
       if (event === 'DELETE') {
-        setState({ status: 'missing', error: 'Este modelo fue borrado.' })
+        setState({ status: 'missing', error: tRef.current.modelDeleted })
         return
       }
       setState((prev) => (prev.status === 'ready' ? { status: 'ready', model: { ...prev.model, likes: row.likes, published: row.published ?? prev.model.published } } : prev))
@@ -130,7 +148,7 @@ export function ModelDetail() {
           className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10"
           role="status"
           aria-live="polite"
-          aria-label="Cargando el modelo"
+          aria-label={t.loadingModel}
         >
           <div className="panel halftone bg-tone aspect-square w-full motion-safe:animate-pulse lg:aspect-[4/3]" />
           <div className="space-y-4">
@@ -151,7 +169,7 @@ export function ModelDetail() {
           <p className="title text-4xl">{state.error}</p>
           <div className="mt-6">
             <Link href="/galeria" className="btn btn-accent inline-flex min-h-11 items-center">
-              Ir a la galería
+              {t.goToGallery}
             </Link>
           </div>
         </div>
@@ -182,9 +200,9 @@ export function ModelDetail() {
       link.click()
       link.remove()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
-      flash('Descarga lista')
+      flash(t.downloadReady)
     } catch {
-      flash('No se pudo exportar el modelo. Intenta de nuevo.')
+      flash(t.exportError)
     } finally {
       setDownloading(false)
     }
@@ -193,9 +211,9 @@ export function ModelDetail() {
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href)
-      flash('Enlace copiado')
+      flash(t.linkCopied)
     } catch {
-      flash('No se pudo copiar el enlace. Cópialo desde la barra de direcciones.')
+      flash(t.copyError)
     }
   }
 
@@ -209,15 +227,15 @@ export function ModelDetail() {
         setState((prev) =>
           prev.status === 'ready' ? { status: 'ready', model: { ...prev.model, published: res.data } } : prev,
         )
-        flash(res.data ? 'Publicado en la galería' : 'Quitado de la galería')
+        flash(res.data ? t.published : t.unpublished)
       } else if (res.needsAccount) {
-        flash('Crea una cuenta para publicar en la galería.')
+        flash(t.needAccountToPublish)
         requestLogin()
       } else {
         flash(res.error)
       }
     } catch {
-      flash('No se pudo cambiar la publicación.')
+      flash(t.publishError)
     } finally {
       setPublishing(false)
     }
@@ -227,7 +245,7 @@ export function ModelDetail() {
 
   const remove = async () => {
     setDeleting(true)
-    let error = 'No se pudo borrar el modelo.'
+    let error = t.deleteError
     try {
       const res = await deleteModel(model.id)
       if (res.ok) {
@@ -274,19 +292,17 @@ export function ModelDetail() {
           {model.description && <p className="text-mute mt-3 max-w-prose break-words">{model.description}</p>}
           <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-1">
             <div className="flex gap-2">
-              <dt className="text-mute">Estilo</dt>
-              <dd className="font-semibold">{STYLE_LABELS[model.style] ?? model.style}</dd>
+              <dt className="text-mute">{t.style}</dt>
+              <dd className="font-semibold">{t.styleLabels[model.style] ?? model.style}</dd>
             </div>
             <div className="flex gap-2">
-              <dt className="sr-only">Tamaño</dt>
-              <dd className="font-semibold">
-                {model.part_count} {model.part_count === 1 ? 'pieza' : 'piezas'}
-              </dd>
+              <dt className="sr-only">{t.size}</dt>
+              <dd className="font-semibold">{t.pieces(model.part_count)}</dd>
             </div>
             <div className="flex gap-2">
-              <dt className="text-mute">Creado el</dt>
+              <dt className="text-mute">{t.createdOn}</dt>
               <dd>
-                <time dateTime={model.created_at}>{DATE_FORMAT.format(new Date(model.created_at))}</time>
+                <time dateTime={model.created_at}>{DATE_FORMATS[lang].format(new Date(model.created_at))}</time>
               </dd>
             </div>
           </dl>
@@ -298,10 +314,10 @@ export function ModelDetail() {
               onToggle={() => toggle(model.id, bumpLikes)}
             />
             <button type="button" className="btn min-h-11" onClick={download} disabled={!viewerReady || downloading}>
-              {downloading ? 'Exportando…' : 'Descargar .glb'}
+              {downloading ? t.exporting : t.download}
             </button>
             <button type="button" className="btn btn-ghost min-h-11" onClick={copyLink}>
-              Copiar enlace
+              {t.copyLink}
             </button>
           </div>
 
@@ -312,7 +328,7 @@ export function ModelDetail() {
           {isOwner && (
             <div className="panel mt-2 flex flex-wrap items-center justify-between gap-3 p-4">
               <p className="min-w-0 font-semibold">
-                {model.published ? 'Publicado en la galería' : 'Privado: solo tú lo ves con el enlace'}
+                {model.published ? t.published : t.privateNote}
               </p>
               <button
                 type="button"
@@ -320,28 +336,28 @@ export function ModelDetail() {
                 onClick={togglePublished}
                 disabled={publishing}
               >
-                {publishing ? 'Guardando…' : model.published ? 'Quitar de la galería' : 'Publicar en la galería'}
+                {publishing ? t.saving : model.published ? t.unpublish : t.publish}
               </button>
             </div>
           )}
 
           <div className="border-ink mt-4 flex flex-wrap items-center gap-3 border-t-[3px] pt-5">
-            <Link href="/" className="btn btn-accent inline-flex min-h-11 items-center">
-              Crear el mío
+            <Link href="/crear" className="btn btn-accent inline-flex min-h-11 items-center">
+              {t.createMine}
             </Link>
             {isOwner && !confirming && (
               <button type="button" className="btn btn-ghost min-h-11" onClick={() => setConfirming(true)}>
-                Borrar
+                {t.delete}
               </button>
             )}
           </div>
 
           {isOwner && confirming && (
             <div className="panel mt-5 p-4">
-              <p className="font-semibold">¿Borrar este objeto? No se puede deshacer.</p>
+              <p className="font-semibold">{t.confirmDelete}</p>
               <div className="mt-3 flex flex-wrap gap-3">
                 <button type="button" className="btn btn-accent min-h-11" onClick={remove} disabled={deleting}>
-                  {deleting ? 'Borrando…' : 'Borrar objeto'}
+                  {deleting ? t.deleting : t.deleteObject}
                 </button>
                 <button
                   type="button"
@@ -349,7 +365,7 @@ export function ModelDetail() {
                   onClick={() => setConfirming(false)}
                   disabled={deleting}
                 >
-                  Conservar
+                  {t.keep}
                 </button>
               </div>
             </div>

@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { myLikes, setLike } from '@/lib/api'
+import { useMessages } from '@/lib/i18n'
 import { requestLogin } from '@/lib/supabase'
+import { messages } from './messages'
 
 const ERROR_MS = 4000
 
@@ -19,6 +21,12 @@ export function useLikes() {
   const touched = useRef(new Set<string>())
   const loaded = useRef(false)
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
+  const t = useMessages(messages)
+  // Latest dictionary for callbacks that must not re-run when the language changes.
+  const tRef = useRef(t)
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
 
   useEffect(() => {
     likedRef.current = liked
@@ -76,12 +84,12 @@ export function useLikes() {
     try {
       const res = await setLike(id, next)
       if (!res.ok) {
-        message = res.needsAccount ? 'Crea una cuenta para votar.' : res.error
+        message = res.needsAccount ? tRef.current.needAccountToVote : res.error
         // Voting needs an account: open the header's sign-in dialog.
         if (res.needsAccount) requestLogin()
       }
     } catch {
-      message = 'No se pudo guardar tu voto.'
+      message = tRef.current.voteError
     }
 
     if (message) {

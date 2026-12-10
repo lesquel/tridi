@@ -4,18 +4,25 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import type { User } from '@supabase/supabase-js'
 import { deleteModel, listMine, publishModel, type ModelCard } from '@/lib/api'
+import { useLang, useMessages } from '@/lib/i18n'
 import { requestLogin, supabase, thumbUrl } from '@/lib/supabase'
+import { messages } from './messages'
+
+type Messages = typeof messages.es
 
 const NAME_MAX = 40
 const MIN_PASSWORD = 6
-const GENERIC_ERROR = 'No se pudo completar. Intenta de nuevo.'
+/** Marks a failed load; its text is picked at render time. */
+const LOAD_FAILED = 'load-failed'
 
 const ALERT_CLASS = 'border-[3px] border-accent px-3 py-2 text-sm font-bold text-accent'
 
-const DATE_FORMAT = new Intl.DateTimeFormat('es-EC', {
-  dateStyle: 'long',
-  timeZone: 'America/Guayaquil',
-})
+const DATE_OPTIONS: Intl.DateTimeFormatOptions = { dateStyle: 'long', timeZone: 'America/Guayaquil' }
+
+const DATE_FORMATS = {
+  es: new Intl.DateTimeFormat('es-EC', DATE_OPTIONS),
+  en: new Intl.DateTimeFormat('en-US', DATE_OPTIONS),
+}
 
 function providersOf(user: User): string[] {
   const fromIdentities = (user.identities ?? []).map((identity) => identity.provider)
@@ -24,17 +31,18 @@ function providersOf(user: User): string[] {
   return [...new Set([...fromIdentities, ...fromMeta, ...main])]
 }
 
-function methodLabel(providers: string[]): string {
+function methodLabel(providers: string[], t: Messages): string {
   const labels: string[] = []
-  if (providers.includes('email')) labels.push('Correo y contraseña')
+  if (providers.includes('email')) labels.push(t.emailAndPassword)
   if (providers.includes('github')) labels.push('GitHub')
   if (providers.includes('google')) labels.push('Google')
-  return labels.length > 0 ? labels.join(' y ') : 'Correo y contraseña'
+  return labels.length > 0 ? labels.join(t.and) : t.emailAndPassword
 }
 
 export function Account() {
   const [user, setUser] = useState<User | null>(null)
   const [ready, setReady] = useState(false)
+  const t = useMessages(messages)
 
   useEffect(() => {
     let active = true
@@ -65,23 +73,20 @@ export function Account() {
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:py-10">
-      <h1 className="title text-5xl sm:text-6xl">Mi cuenta</h1>
+      <h1 className="title text-5xl sm:text-6xl">{t.title}</h1>
 
       {!ready ? (
-        <div className="flex flex-col gap-6" aria-busy="true" aria-label="Cargando tu cuenta">
+        <div className="flex flex-col gap-6" aria-busy="true" aria-label={t.loadingAccount}>
           <div className="panel h-48 animate-pulse bg-tone" />
           <div className="panel h-40 animate-pulse bg-tone" />
           <div className="panel h-64 animate-pulse bg-tone" />
         </div>
       ) : !signedIn || !user ? (
         <section className="panel flex flex-col items-start gap-4 p-4 sm:p-6">
-          <h2 className="title text-3xl">Aún no tienes cuenta</h2>
-          <p className="max-w-prose">
-            Aún no tienes cuenta. Créala para publicar en la galería, votar y conservar tus objetos en cualquier
-            dispositivo.
-          </p>
+          <h2 className="title text-3xl">{t.noAccountTitle}</h2>
+          <p className="max-w-prose">{t.noAccountBody}</p>
           <button type="button" className="btn-accent" onClick={requestLogin}>
-            Crear cuenta o entrar
+            {t.createOrSignIn}
           </button>
         </section>
       ) : (
@@ -102,9 +107,11 @@ function ProfilePanel({ user, onUser }: { user: User; onUser: (user: User) => vo
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const nameId = useId()
+  const t = useMessages(messages)
+  const lang = useLang()
 
-  const email = user.email || (user.user_metadata?.email as string | undefined) || 'Sin correo'
-  const since = user.created_at ? DATE_FORMAT.format(new Date(user.created_at)) : '—'
+  const email = user.email || (user.user_metadata?.email as string | undefined) || t.noEmail
+  const since = user.created_at ? DATE_FORMATS[lang].format(new Date(user.created_at)) : '—'
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -116,14 +123,14 @@ function ProfilePanel({ user, onUser }: { user: User; onUser: (user: User) => vo
       const display_name = name.trim().slice(0, NAME_MAX)
       const { data, error: failure } = await supabase().auth.updateUser({ data: { display_name } })
       if (failure) {
-        setError('No se pudo guardar el nombre. Intenta de nuevo.')
+        setError(t.nameFailed)
         return
       }
       if (data.user) onUser(data.user)
       setName(display_name)
       setSaved(true)
     } catch {
-      setError(GENERIC_ERROR)
+      setError(t.genericError)
     } finally {
       setBusy(false)
     }
@@ -131,25 +138,25 @@ function ProfilePanel({ user, onUser }: { user: User; onUser: (user: User) => vo
 
   return (
     <section className="panel flex flex-col gap-4 p-4 sm:p-6">
-      <h2 className="title text-3xl">Perfil</h2>
+      <h2 className="title text-3xl">{t.profile}</h2>
       <dl className="grid gap-3 sm:grid-cols-3">
         <div>
-          <dt className="text-sm text-mute">Correo</dt>
+          <dt className="text-sm text-mute">{t.email}</dt>
           <dd className="break-all font-bold">{email}</dd>
         </div>
         <div>
-          <dt className="text-sm text-mute">Método de acceso</dt>
-          <dd className="font-bold">{methodLabel(providersOf(user))}</dd>
+          <dt className="text-sm text-mute">{t.method}</dt>
+          <dd className="font-bold">{methodLabel(providersOf(user), t)}</dd>
         </div>
         <div>
-          <dt className="text-sm text-mute">Miembro desde</dt>
+          <dt className="text-sm text-mute">{t.memberSince}</dt>
           <dd className="font-bold">{since}</dd>
         </div>
       </dl>
 
       <form className="flex flex-col gap-2 border-t-[3px] border-ink pt-4" onSubmit={onSubmit}>
         <label htmlFor={nameId} className="text-sm font-bold">
-          Nombre visible
+          {t.displayName}
         </label>
         <div className="flex flex-col gap-3 sm:flex-row">
           <input
@@ -166,13 +173,13 @@ function ProfilePanel({ user, onUser }: { user: User; onUser: (user: User) => vo
             }}
           />
           <button type="submit" className="btn" disabled={busy}>
-            {busy ? 'Guardando…' : 'Guardar'}
+            {busy ? t.saving : t.save}
           </button>
         </div>
-        <p className="text-sm text-mute">Máximo {NAME_MAX} caracteres.</p>
+        <p className="text-sm text-mute">{t.nameHint(NAME_MAX)}</p>
         {saved && (
           <p role="status" className="text-sm font-bold">
-            Nombre guardado
+            {t.nameSaved}
           </p>
         )}
         {error && (
@@ -193,17 +200,18 @@ function SecurityPanel({ hasPassword }: { hasPassword: boolean }) {
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const ids = useId()
+  const t = useMessages(messages)
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy) return
     setDone(false)
     if (first.length < MIN_PASSWORD) {
-      setError(`La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`)
+      setError(t.weakPassword(MIN_PASSWORD))
       return
     }
     if (first !== second) {
-      setError('Las contraseñas no coinciden')
+      setError(t.passwordMismatch)
       return
     }
     setBusy(true)
@@ -213,10 +221,10 @@ function SecurityPanel({ hasPassword }: { hasPassword: boolean }) {
       if (failure) {
         setError(
           failure.code === 'same_password'
-            ? 'La contraseña nueva debe ser distinta de la actual.'
+            ? t.samePassword
             : failure.code === 'weak_password'
-              ? `La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`
-              : 'No se pudo cambiar la contraseña. Intenta de nuevo.',
+              ? t.weakPassword(MIN_PASSWORD)
+              : t.passwordFailed,
         )
         return
       }
@@ -224,7 +232,7 @@ function SecurityPanel({ hasPassword }: { hasPassword: boolean }) {
       setSecond('')
       setDone(true)
     } catch {
-      setError(GENERIC_ERROR)
+      setError(t.genericError)
     } finally {
       setBusy(false)
     }
@@ -243,15 +251,15 @@ function SecurityPanel({ hasPassword }: { hasPassword: boolean }) {
 
   return (
     <section className="panel flex flex-col gap-4 p-4 sm:p-6">
-      <h2 className="title text-3xl">Seguridad</h2>
+      <h2 className="title text-3xl">{t.security}</h2>
 
       {hasPassword && (
         <form className="flex flex-col gap-3" onSubmit={onSubmit} noValidate>
-          <h3 className="font-bold">Cambiar contraseña</h3>
+          <h3 className="font-bold">{t.changePassword}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1">
               <label htmlFor={`${ids}-first`} className="text-sm font-bold">
-                Contraseña nueva
+                {t.newPassword}
               </label>
               <input
                 id={`${ids}-first`}
@@ -267,7 +275,7 @@ function SecurityPanel({ hasPassword }: { hasPassword: boolean }) {
             </div>
             <div className="flex flex-col gap-1">
               <label htmlFor={`${ids}-second`} className="text-sm font-bold">
-                Repite la contraseña nueva
+                {t.repeatPassword}
               </label>
               <input
                 id={`${ids}-second`}
@@ -282,10 +290,10 @@ function SecurityPanel({ hasPassword }: { hasPassword: boolean }) {
               />
             </div>
           </div>
-          <p className="text-sm text-mute">Mínimo {MIN_PASSWORD} caracteres.</p>
+          <p className="text-sm text-mute">{t.passwordHint(MIN_PASSWORD)}</p>
           {done && (
             <p role="status" className="text-sm font-bold">
-              Contraseña actualizada
+              {t.passwordUpdated}
             </p>
           )}
           {error && (
@@ -295,7 +303,7 @@ function SecurityPanel({ hasPassword }: { hasPassword: boolean }) {
           )}
           <div>
             <button type="submit" className="btn" disabled={busy}>
-              {busy ? 'Guardando…' : 'Cambiar contraseña'}
+              {busy ? t.saving : t.changePassword}
             </button>
           </div>
         </form>
@@ -303,7 +311,7 @@ function SecurityPanel({ hasPassword }: { hasPassword: boolean }) {
 
       <div className={hasPassword ? 'border-t-[3px] border-ink pt-4' : undefined}>
         <button type="button" className="btn-ghost" disabled={leaving} onClick={onSignOut}>
-          {leaving ? 'Saliendo…' : 'Cerrar sesión'}
+          {leaving ? t.signingOut : t.signOut}
         </button>
       </div>
     </section>
@@ -317,6 +325,7 @@ function MyObjectsPanel() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [confirmId, setConfirmId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<{ id: string; message: string } | null>(null)
+  const t = useMessages(messages)
 
   useEffect(() => {
     let active = true
@@ -331,7 +340,7 @@ function MyObjectsPanel() {
         }
       })
       .catch(() => {
-        if (active) setLoadError('No se pudieron cargar tus objetos.')
+        if (active) setLoadError(LOAD_FAILED)
       })
     return () => {
       active = false
@@ -356,7 +365,7 @@ function MyObjectsPanel() {
         setActionError({ id: item.id, message: result.error })
       }
     } catch {
-      setActionError({ id: item.id, message: GENERIC_ERROR })
+      setActionError({ id: item.id, message: t.genericError })
     } finally {
       setBusyId(null)
     }
@@ -375,7 +384,7 @@ function MyObjectsPanel() {
         setActionError({ id: item.id, message: result.error })
       }
     } catch {
-      setActionError({ id: item.id, message: GENERIC_ERROR })
+      setActionError({ id: item.id, message: t.genericError })
     } finally {
       setBusyId(null)
     }
@@ -387,35 +396,30 @@ function MyObjectsPanel() {
   return (
     <section className="panel flex flex-col gap-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <h2 className="title text-3xl">Mis objetos</h2>
-        {items && items.length > 0 && (
-          <p className="font-bold">
-            {total} {total === 1 ? 'objeto' : 'objetos'}, {publishedCount}{' '}
-            {publishedCount === 1 ? 'publicado' : 'publicados'}
-          </p>
-        )}
+        <h2 className="title text-3xl">{t.myObjects}</h2>
+        {items && items.length > 0 && <p className="font-bold">{t.counts(total, publishedCount)}</p>}
       </div>
 
       {loadError ? (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className={ALERT_CLASS}>
-            {loadError}
+            {loadError === LOAD_FAILED ? t.loadFailed : loadError}
           </p>
           <button type="button" className="btn-ghost" onClick={retry}>
-            Reintentar
+            {t.retry}
           </button>
         </div>
       ) : !items ? (
-        <ul className="grid grid-cols-2 gap-4 md:grid-cols-3" aria-busy="true" aria-label="Cargando tus objetos">
+        <ul className="grid grid-cols-2 gap-4 md:grid-cols-3" aria-busy="true" aria-label={t.loadingObjects}>
           {[0, 1, 2].map((n) => (
             <li key={n} className="aspect-square animate-pulse border-[3px] border-ink bg-tone" />
           ))}
         </ul>
       ) : items.length === 0 ? (
         <div className="flex flex-col items-start gap-3">
-          <p>Todavía no has creado ningún objeto.</p>
-          <Link href="/" className="btn-accent">
-            Crear mi primer objeto
+          <p>{t.empty}</p>
+          <Link href="/crear" className="btn-accent">
+            {t.createFirst}
           </Link>
         </div>
       ) : (
@@ -445,7 +449,7 @@ function MyObjectsPanel() {
                         item.published ? 'bg-accent text-paper' : 'bg-paper text-ink'
                       }`}
                     >
-                      {item.published ? 'Publicado' : 'Privado'}
+                      {item.published ? t.published : t.private}
                     </span>
                   </div>
                   <p className="line-clamp-2 px-3 pt-2 font-bold group-hover:underline">{item.prompt}</p>
@@ -454,13 +458,13 @@ function MyObjectsPanel() {
                 <div className="mt-auto flex flex-col gap-2 p-3">
                   {confirming ? (
                     <div className="flex flex-col gap-2">
-                      <p className="text-sm font-bold">¿Borrar este objeto? No se puede deshacer.</p>
+                      <p className="text-sm font-bold">{t.confirmDelete}</p>
                       <div className="flex flex-wrap gap-2">
                         <button type="button" className="btn-accent" disabled={busy} onClick={() => onDelete(item)}>
-                          {busy ? 'Borrando…' : 'Sí, borrar'}
+                          {busy ? t.deleting : t.yesDelete}
                         </button>
                         <button type="button" className="btn-ghost" disabled={busy} onClick={() => setConfirmId(null)}>
-                          Cancelar
+                          {t.cancel}
                         </button>
                       </div>
                     </div>
@@ -472,7 +476,7 @@ function MyObjectsPanel() {
                         disabled={busyId !== null}
                         onClick={() => onTogglePublish(item)}
                       >
-                        {busy ? 'Un momento…' : item.published ? 'Quitar' : 'Publicar'}
+                        {busy ? t.wait : item.published ? t.unpublish : t.publish}
                       </button>
                       <button
                         type="button"
@@ -483,7 +487,7 @@ function MyObjectsPanel() {
                           setConfirmId(item.id)
                         }}
                       >
-                        Borrar
+                        {t.delete}
                       </button>
                     </div>
                   )}

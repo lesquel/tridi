@@ -3,8 +3,9 @@
 import Link from 'next/link'
 import type { ModelCard } from '@/lib/api'
 import { thumbUrl } from '@/lib/supabase'
-import { STYLE_LABELS } from '@/lib/types'
+import { useMessages } from '@/lib/i18n'
 import { LikeButton } from './LikeButton'
+import { messages } from './messages'
 
 interface GalleryCardProps {
   card: ModelCard
@@ -15,12 +16,13 @@ interface GalleryCardProps {
 }
 
 export function GalleryCard({ card, liked, fresh, error, onToggleLike }: GalleryCardProps) {
+  const t = useMessages(messages)
   const src = thumbUrl(card.thumb_path)
   return (
     <li className={`panel card-lift relative flex min-w-0 flex-col ${fresh ? 'stamp-in' : ''}`}>
       {fresh && (
         <span className="stamp-mark bg-accent text-paper border-ink font-display absolute -top-3 -right-2 z-10 rotate-6 border-[3px] px-2 py-0.5 text-sm">
-          Nuevo
+          {t.fresh}
         </span>
       )}
       {/* The like button lives outside the link so a vote never navigates. */}
@@ -49,7 +51,7 @@ export function GalleryCard({ card, liked, fresh, error, onToggleLike }: Gallery
         )}
       </Link>
       <div className="flex items-center justify-between gap-2 px-3 pt-1 pb-3">
-        <span className="text-mute min-w-0 truncate text-sm">{STYLE_LABELS[card.style] ?? card.style}</span>
+        <span className="text-mute min-w-0 truncate text-sm">{t.styleLabels[card.style] ?? card.style}</span>
         <LikeButton liked={liked} count={card.likes} onToggle={onToggleLike} />
       </div>
       {error && (

@@ -1,7 +1,9 @@
 'use client'
 
 import { useId } from 'react'
-import { ANIMATIONS, ANIMATION_LABELS, type Animation } from '@/lib/types'
+import { useMessages } from '@/lib/i18n'
+import { ANIMATIONS, type Animation } from '@/lib/types'
+import { messages } from './messages'
 
 interface Props {
   /** Motion preset currently playing. */
@@ -13,6 +15,7 @@ interface Props {
 /** Row of chips that picks the motion preset played by the model on screen. */
 export default function AnimationPicker({ value, onChange, className }: Props) {
   const labelId = useId()
+  const t = useMessages(messages)
 
   return (
     <div
@@ -21,7 +24,7 @@ export default function AnimationPicker({ value, onChange, className }: Props) {
       className={`flex flex-wrap items-center gap-x-2 gap-y-1.5 ${className ?? ''}`}
     >
       <span id={labelId} className="mr-1 text-sm font-bold">
-        Animar
+        {t.animate}
       </span>
       {ANIMATIONS.map((key) => (
         <button
@@ -31,7 +34,7 @@ export default function AnimationPicker({ value, onChange, className }: Props) {
           aria-pressed={value === key}
           onClick={() => onChange(key)}
         >
-          {ANIMATION_LABELS[key]}
+          {t.animationLabels[key]}
         </button>
       ))}
     </div>

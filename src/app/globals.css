@@ -9,6 +9,15 @@
   color-scheme: light;
 }
 
+html[data-theme="dark"] {
+  --ink: #f5f2ea;
+  --paper: #121212;
+  --accent: #ff4b3e;
+  --tone: #ffd60a;
+  --mute: #a3a3a3;
+  color-scheme: dark;
+}
+
 @theme inline {
   --color-ink: var(--ink);
   --color-paper: var(--paper);
@@ -85,9 +94,10 @@ body {
   box-shadow: 4px 4px 0 var(--accent);
 }
 
+/* Fixed white: text on the accent stays readable in both themes. */
 .btn-accent {
   background: var(--accent);
-  color: var(--paper);
+  color: #ffffff;
 }
 
 .btn-ghost {
@@ -142,8 +152,37 @@ body {
   transition: transform 80ms ease-out;
 }
 
+/* Fixed dark text: the yellow tone is the same in both themes. */
 .chip:hover {
   background: var(--tone);
+  color: #111111;
+}
+
+/* Compact square header toggles (theme, language). */
+.icon-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 80ms ease-out;
+}
+
+.icon-btn:hover {
+  background: var(--tone);
+  color: #111111;
+}
+
+.icon-btn:active {
+  transform: translate(2px, 2px);
 }
 
 .chip:active {
@@ -715,6 +754,7 @@ body {
 
 .seg:hover {
   background: var(--tone);
+  color: #111111;
 }
 
 .seg[aria-pressed="true"] {
@@ -742,6 +782,11 @@ body {
 
 .style-tile:hover {
   background: var(--tone);
+  color: #111111;
+}
+
+.style-tile:hover .style-tile-hint {
+  color: #111111;
 }
 
 .style-tile:active {
@@ -794,4 +839,12 @@ body {
 .studio-scroll {
   scrollbar-width: thin;
   scrollbar-color: var(--ink) transparent;
+}
+
+/* Yellow surfaces keep dark text in both themes. */
+[style*="--tone"],
+.bg-tone,
+.studio-mark,
+.studio-caption {
+  color: #111111;
 }

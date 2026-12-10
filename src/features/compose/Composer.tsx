@@ -6,12 +6,11 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import AnimationPicker from '@/features/viewer/AnimationPicker'
 import StyleSwitcher from '@/features/viewer/StyleSwitcher'
 import { generateModel, listMine, publishModel, saveThumb, type ModelCard } from '@/lib/api'
+import { useMessages } from '@/lib/i18n'
 import { ensureUser, requestLogin } from '@/lib/supabase'
 import {
   MAX_PROMPT,
   STYLES,
-  STYLE_HINTS,
-  STYLE_LABELS,
   type Animation,
   type ModelRow,
   type Style,
@@ -19,6 +18,7 @@ import {
 } from '@/lib/types'
 import { DEMO_MODEL } from './demoModel'
 import ImageInput from './ImageInput'
+import { messages } from './messages'
 import MyModels from './MyModels'
 import WaitingStage from './WaitingStage'
 
@@ -27,15 +27,6 @@ const ModelViewer = dynamic(() => import('@/features/viewer/ModelViewer'), {
   loading: () => <StageLoading />,
 })
 
-const EXAMPLES = [
-  'Un robot jardinero',
-  'Una lámpara de escritorio encendida',
-  'Un gato astronauta',
-  'Un faro en una roca',
-  'Una taza de café humeante',
-]
-
-const WAIT_MESSAGES = ['Pensando la silueta', 'Eligiendo colores', 'Colocando las piezas', 'Ajustando la luz']
 const MESSAGE_SECONDS = 5
 const THUMB_RETRY_MS = 1500
 
@@ -47,9 +38,10 @@ const BURST_POINTS = Array.from({ length: 24 }, (_, i) => {
 }).join(' ')
 
 function StageLoading() {
+  const t = useMessages(messages)
   return (
     <div className="halftone flex h-full w-full items-center justify-center [--dot-size:10px] [--dot:#d9d9d9]">
-      <span className="bg-paper px-2 font-bold">Preparando el visor…</span>
+      <span className="bg-paper px-2 font-bold">{t.viewerLoading}</span>
     </div>
   )
 }
@@ -82,6 +74,7 @@ function toCard(row: ModelRow, thumbPath: string): ModelCard {
 }
 
 export default function Composer() {
+  const t = useMessages(messages)
   const formId = useId()
   const inputId = useId()
   const errorId = useId()
@@ -181,12 +174,12 @@ export default function Composer() {
           void attempt().then((retried) => {
             if (retried) return
             publishedIds.current.delete(row.id)
-            setError('No se pudo guardar la miniatura.')
+            setError(t.errorThumb)
           })
         }, THUMB_RETRY_MS)
       })
     },
-    [result],
+    [result, t],
   )
 
   async function submit(event?: FormEvent) {
@@ -195,7 +188,7 @@ export default function Composer() {
     const text = prompt.trim()
     const photo = mode === 'foto' ? image : null
     if (!text && !photo) {
-      setError('Escribe una idea o añade una foto para empezar.')
+      setError(t.errorEmpty)
       inputRef.current?.focus()
       return
     }
@@ -235,7 +228,7 @@ export default function Composer() {
       link.remove()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch {
-      setError('No se pudo preparar la descarga. Intenta de nuevo.')
+      setError(t.errorDownload)
     } finally {
       setDownloading(false)
     }
@@ -251,13 +244,13 @@ export default function Composer() {
       if (res.ok) {
         setShared({ modelId, on: res.data })
       } else if (res.needsAccount) {
-        setNotice('Crea una cuenta para publicar en la galería.')
+        setNotice(t.noticeAccount)
         requestLogin()
       } else {
         setNotice(res.error)
       }
     } catch {
-      setNotice('No se pudo cambiar la publicación.')
+      setNotice(t.noticePublish)
     } finally {
       setPublishing(false)
     }
@@ -282,10 +275,10 @@ export default function Composer() {
   }
 
   const remaining = MAX_PROMPT - prompt.length
-  const waitMessage = WAIT_MESSAGES[Math.floor(elapsed / MESSAGE_SECONDS) % WAIT_MESSAGES.length]
+  const waitMessage = t.waitMessages[Math.floor(elapsed / MESSAGE_SECONDS) % t.waitMessages.length]
   const isPublished = result ? (shared && shared.modelId === result.id ? shared.on : result.published === true) : false
   const idle = !result || working
-  const submitLabel = working ? 'Creando…' : 'Crear objeto'
+  const submitLabel = working ? t.submitting : t.submit
   const revealing = !working && result !== null && revealId === result.id
 
   return (
@@ -298,18 +291,18 @@ export default function Composer() {
         <form id={formId} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <div className="studio-scroll flex min-h-0 flex-1 flex-col gap-4 px-4 py-4 lg:overflow-y-auto">
             <div className="flex items-center gap-3">
-              <span className="title bg-ink px-2 pb-0.5 pt-1.5 text-xl text-paper">Crear</span>
+              <span className="title bg-ink px-2 pb-0.5 pt-1.5 text-xl text-paper">{t.badge}</span>
               <h1 id="home-title" className="title slam text-[1.75rem]">
-                De idea a <span className="bg-tone px-1">objeto 3D</span>
+                {t.titleLead} <span className="bg-tone px-1">{t.titleMark}</span>
               </h1>
             </div>
 
-            <div role="group" aria-label="Punto de partida" className="grid grid-cols-2">
+            <div role="group" aria-label={t.startingPoint} className="grid grid-cols-2">
               <button type="button" className="seg" aria-pressed={mode === 'texto'} onClick={() => setMode('texto')}>
-                Texto
+                {t.modeText}
               </button>
               <button type="button" className="seg -ml-[3px]" aria-pressed={mode === 'foto'} onClick={() => setMode('foto')}>
-                Foto
+                {t.modePhoto}
               </button>
             </div>
 
@@ -318,7 +311,7 @@ export default function Composer() {
             <div>
               <div className="mb-1.5 flex items-baseline justify-between gap-3">
                 <label htmlFor={inputId} className="text-base font-bold">
-                  {mode === 'foto' ? 'Detalle (opcional)' : 'Tu idea'}
+                  {mode === 'foto' ? t.detailLabel : t.ideaLabel}
                 </label>
                 <span className={`text-sm font-bold tabular-nums ${remaining <= 10 ? 'text-accent' : 'text-mute'}`}>
                   {prompt.length}/{MAX_PROMPT}
@@ -331,7 +324,7 @@ export default function Composer() {
                 className="field block resize-none leading-snug"
                 value={prompt}
                 maxLength={MAX_PROMPT}
-                placeholder={mode === 'foto' ? 'Hazlo más redondo y de color azul' : 'Un dragón bebé con alas pequeñas'}
+                placeholder={mode === 'foto' ? t.detailPlaceholder : t.ideaPlaceholder}
                 autoComplete="off"
                 enterKeyHint="go"
                 aria-invalid={error ? true : undefined}
@@ -357,7 +350,7 @@ export default function Composer() {
             </div>
 
             <fieldset className="min-w-0">
-              <legend className="mb-1.5 text-base font-bold">Estilo</legend>
+              <legend className="mb-1.5 text-base font-bold">{t.styleLegend}</legend>
               <div className="grid grid-cols-3 gap-2">
                 {STYLES.map((key) => (
                   <button
@@ -367,17 +360,17 @@ export default function Composer() {
                     aria-pressed={style === key}
                     onClick={() => setStyle(key)}
                   >
-                    <span className="text-sm font-bold leading-tight">{STYLE_LABELS[key]}</span>
-                    <span className="style-tile-hint">{STYLE_HINTS[key]}</span>
+                    <span className="text-sm font-bold leading-tight">{t.styleLabels[key]}</span>
+                    <span className="style-tile-hint">{t.styleHints[key]}</span>
                   </button>
                 ))}
               </div>
             </fieldset>
 
             <div className="min-w-0">
-              <p className="mb-1.5 text-sm font-bold">O prueba con una de estas</p>
+              <p className="mb-1.5 text-sm font-bold">{t.examplesTitle}</p>
               <div className="studio-scroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-2">
-                {EXAMPLES.map((text) => (
+                {t.examples.map((text) => (
                   <button
                     key={text}
                     type="button"
@@ -400,7 +393,7 @@ export default function Composer() {
       </section>
 
       {/* Viewport and toolbar */}
-      <section aria-label="Escenario" className="order-1 flex min-h-0 min-w-0 flex-col gap-3 p-3 pb-4 pr-4 lg:order-none lg:p-4 lg:pr-5">
+      <section aria-label={t.stageLabel} className="order-1 flex min-h-0 min-w-0 flex-col gap-3 p-3 pb-4 pr-4 lg:order-none lg:p-4 lg:pr-5">
         <div
           ref={stageRef}
           className={`panel halftone relative mx-auto aspect-square w-full max-w-[34rem] scroll-mt-4 overflow-hidden [--dot-size:10px] [--dot:#dedede] lg:aspect-auto lg:min-h-0 lg:max-w-none lg:flex-1 ${
@@ -421,7 +414,7 @@ export default function Composer() {
           {!working && (
             <div className="pointer-events-none absolute left-4 top-4 flex max-w-[min(75%,26rem)] flex-col items-start gap-1.5 sm:left-6 sm:top-6">
               <span className="line-clamp-2 -rotate-1 border-[3px] border-ink bg-tone px-2 py-0.5 text-sm font-bold">
-                {result ? result.prompt : 'Robot de muestra'}
+                {result ? result.prompt : t.demoName}
               </span>
               {result?.description && (
                 <p className="line-clamp-2 border-2 border-ink bg-paper px-2 py-1 text-xs font-medium leading-snug">
@@ -442,7 +435,7 @@ export default function Composer() {
                   <polygon points={BURST_POINTS} fill="var(--tone)" stroke="var(--ink)" strokeWidth="2.5" strokeLinejoin="round" />
                 </svg>
                 <span className="title absolute inset-0 flex items-center justify-center pt-1 text-4xl sm:text-5xl">
-                  ¡Listo!
+                  {t.done}
                 </span>
               </div>
             </div>
@@ -452,7 +445,7 @@ export default function Composer() {
         {/* Always rendered with the same controls, so the stage never jumps between states. */}
         <div className="mx-auto flex w-full max-w-[34rem] shrink-0 flex-col gap-2.5 border-[3px] border-ink bg-paper p-3 shadow-[4px_4px_0_var(--ink)] lg:max-w-none">
           <p className="sr-only" role="status" aria-live="polite">
-            {working ? `${waitMessage}…` : result ? `Listo: ${result.prompt}` : ''}
+            {working ? `${waitMessage}…` : result ? t.doneStatus(result.prompt) : ''}
           </p>
 
           <div inert={working} className={`flex flex-col gap-2.5 xl:flex-row xl:flex-wrap xl:gap-x-6 ${working ? 'opacity-40' : ''}`}>
@@ -462,22 +455,22 @@ export default function Composer() {
 
           <div className="flex flex-wrap items-center gap-2.5 border-t-2 border-dashed border-ink pt-2.5">
             <button type="button" className="btn tool" onClick={downloadGlb} disabled={idle || !viewerReady || downloading}>
-              {downloading ? 'Preparando…' : 'Descargar .glb'}
+              {downloading ? t.downloading : t.download}
             </button>
             {result && !working ? (
               <Link href={`/m/${result.id}`} className="btn-ghost tool">
-                Ver página
+                {t.viewPage}
               </Link>
             ) : (
               <span className="btn-ghost tool" aria-disabled="true">
-                Ver página
+                {t.viewPage}
               </span>
             )}
             {isPublished && !idle ? (
               <span className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-[3px] border-ink bg-tone px-3 text-sm font-bold">
-                Publicado
+                {t.published}
                 <Link href="/galeria" className="underline decoration-2 underline-offset-2 hover:text-accent">
-                  Ver en la galería
+                  {t.viewInGallery}
                 </Link>
                 <button
                   type="button"
@@ -485,28 +478,28 @@ export default function Composer() {
                   onClick={() => setPublished(false)}
                   disabled={publishing}
                 >
-                  Quitar
+                  {t.unpublish}
                 </button>
               </span>
             ) : (
               <button type="button" className="btn-ghost tool" onClick={() => setPublished(true)} disabled={idle || publishing}>
-                {publishing ? 'Publicando…' : 'Publicar en la galería'}
+                {publishing ? t.publishing : t.publish}
               </button>
             )}
             <button type="button" className="btn-ghost tool" onClick={createAnother} disabled={idle}>
-              Crear otro
+              {t.createAnother}
             </button>
           </div>
 
           <p className="min-h-5 text-sm text-mute" aria-live="polite">
             {working ? (
-              'Puedes dejar esta pestaña abierta; el objeto aparece aquí cuando esté listo.'
+              t.hintWorking
             ) : notice ? (
               <span className="border-l-[6px] border-accent pl-2 font-bold text-accent">{notice}</span>
             ) : result ? (
-              'Arrastra para girarlo. Cambia el estilo o la animación sin volver a crearlo.'
+              t.hintResult
             ) : (
-              'Arrastra para girarlo. Tu objeto aparecerá aquí.'
+              t.hintDemo
             )}
           </p>
         </div>

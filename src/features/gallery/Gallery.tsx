@@ -3,17 +3,16 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listModels, PAGE_SIZE, watchModels, type ModelCard } from '@/lib/api'
-import { STYLE_LABELS, STYLES, type Style } from '@/lib/types'
+import { useMessages } from '@/lib/i18n'
+import { STYLES, type Style } from '@/lib/types'
 import { GalleryCard } from './GalleryCard'
+import { messages } from './messages'
 import { useLikes } from './useLikes'
 
 type Sort = 'new' | 'top'
 type Status = 'loading' | 'ready' | 'error'
 
-const SORTS: { value: Sort; label: string }[] = [
-  { value: 'new', label: 'Recientes' },
-  { value: 'top', label: 'Más votados' },
-]
+const SORTS: Sort[] = ['new', 'top']
 const SEARCH_DEBOUNCE_MS = 300
 const FRESH_MS = 8000
 const NEW_MODEL_MS = 5 * 60 * 1000
@@ -31,6 +30,12 @@ export function Gallery() {
   const [fresh, setFresh] = useState<Set<string>>(() => new Set())
   const [attempt, setAttempt] = useState(0)
   const { liked, errors, toggle } = useLikes()
+  const t = useMessages(messages)
+  // Latest dictionary for callbacks that must not re-run when the language changes.
+  const tRef = useRef(t)
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
 
   // `search` is what the field shows; `query` is the debounced text sent to the API.
   const [search, setSearch] = useState('')
@@ -131,7 +136,7 @@ export function Gallery() {
       })
       .catch(() => {
         if (!alive) return
-        setError('No se pudo cargar la galería.')
+        setError(tRef.current.loadError)
         setStatus('error')
       })
     return () => {
@@ -235,7 +240,7 @@ export function Gallery() {
       setPage(nextPage)
       setHasMore(res.data.length >= PAGE_SIZE)
     } catch {
-      setMoreError('No se pudo cargar la galería.')
+      setMoreError(t.loadError)
     } finally {
       setLoadingMore(false)
     }
@@ -251,13 +256,13 @@ export function Gallery() {
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
         <div className="min-w-0">
-          <h1 className="title text-5xl sm:text-6xl">Galería</h1>
-          <p className="mt-2 max-w-prose">Objetos creados por los visitantes. Aparecen aquí al instante.</p>
+          <h1 className="title text-5xl sm:text-6xl">{t.title}</h1>
+          <p className="mt-2 max-w-prose">{t.intro}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <span className="border-ink bg-paper inline-flex items-center gap-2 border-[3px] px-2.5 py-1 text-sm font-semibold">
             <span aria-hidden="true" className="live-dot bg-accent h-2.5 w-2.5 rounded-full" />
-            En vivo
+            {t.live}
           </span>
         </div>
       </header>
@@ -288,8 +293,8 @@ export function Gallery() {
             className="field"
             // Inline: the unlayered `.field` padding wins over Tailwind utilities.
             style={{ paddingLeft: '2.5rem', paddingRight: '2.75rem' }}
-            placeholder="Buscar objetos"
-            aria-label="Buscar objetos"
+            placeholder={t.search}
+            aria-label={t.search}
             aria-keyshortcuts="/"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -303,8 +308,8 @@ export function Gallery() {
           {search && (
             <button
               type="button"
-              aria-label="Borrar búsqueda"
-              title="Borrar búsqueda"
+              aria-label={t.clearSearch}
+              title={t.clearSearch}
               className="absolute top-1/2 right-0 flex h-11 w-11 -translate-y-1/2 items-center justify-center"
               onClick={() => {
                 clearSearch()
@@ -326,22 +331,22 @@ export function Gallery() {
             </button>
           )}
         </div>
-        <div role="group" aria-label="Orden de la galería" className="flex flex-wrap gap-2">
+        <div role="group" aria-label={t.sortGroup} className="flex flex-wrap gap-2">
           {SORTS.map((option) => (
             <button
-              key={option.value}
+              key={option}
               type="button"
               className="chip min-h-11 px-4"
-              aria-pressed={sort === option.value}
-              onClick={() => changeSort(option.value)}
+              aria-pressed={sort === option}
+              onClick={() => changeSort(option)}
             >
-              {option.label}
+              {t.sorts[option]}
             </button>
           ))}
         </div>
-        <div role="group" aria-label="Filtrar por estilo" className="flex basis-full flex-wrap gap-2">
+        <div role="group" aria-label={t.styleGroup} className="flex basis-full flex-wrap gap-2">
           <button type="button" className="chip min-h-11 px-4" aria-pressed={style === null} onClick={() => changeStyle(null)}>
-            Todos
+            {t.allStyles}
           </button>
           {STYLES.map((option) => (
             <button
@@ -351,14 +356,14 @@ export function Gallery() {
               aria-pressed={style === option}
               onClick={() => changeStyle(option)}
             >
-              {STYLE_LABELS[option]}
+              {t.styleLabels[option]}
             </button>
           ))}
         </div>
       </div>
 
       {status === 'loading' && (
-        <div className={GRID} role="status" aria-live="polite" aria-label="Cargando la galería">
+        <div className={GRID} role="status" aria-live="polite" aria-label={t.loadingGallery}>
           {Array.from({ length: 8 }, (_, i) => (
             <div key={i} className="panel">
               <div className="border-ink relative aspect-square w-full overflow-hidden border-b-[3px]">
@@ -377,40 +382,40 @@ export function Gallery() {
       {status === 'error' && (
         <div className="panel mx-auto max-w-md p-6 text-center" role="status" aria-live="polite">
           <p className="font-display text-xl">{error}</p>
-          <p className="mt-1">Revisa tu conexión y vuelve a intentarlo.</p>
+          <p className="mt-1">{t.checkConnection}</p>
           <button type="button" className="btn btn-accent mt-5 min-h-11" onClick={retry}>
-            Reintentar
+            {t.retry}
           </button>
         </div>
       )}
 
       {status === 'ready' && items.length === 0 && query && (
         <div className="panel mx-auto max-w-lg p-8 text-center" role="status" aria-live="polite">
-          <p className="font-display text-2xl break-words">Sin resultados para «{query}»</p>
+          <p className="font-display text-2xl break-words">{t.noResults(query)}</p>
           <button type="button" className="btn btn-accent mt-5 min-h-11" onClick={clearSearch}>
-            Borrar búsqueda
+            {t.clearSearch}
           </button>
         </div>
       )}
 
       {status === 'ready' && items.length === 0 && !query && style && (
         <div className="panel mx-auto max-w-lg p-8 text-center" role="status" aria-live="polite">
-          <p className="font-display text-2xl">Aún no hay objetos con el estilo {STYLE_LABELS[style]}</p>
+          <p className="font-display text-2xl">{t.noStyleResults(t.styleLabels[style])}</p>
           <button type="button" className="btn btn-accent mt-5 min-h-11" onClick={() => changeStyle(null)}>
-            Ver todos
+            {t.seeAll}
           </button>
         </div>
       )}
 
       {status === 'ready' && items.length === 0 && !query && !style && (
         <div className="panel halftone mx-auto max-w-lg p-8 text-center">
-          <p className="title text-4xl">Aún no hay objetos</p>
+          <p className="title text-4xl">{t.emptyTitle}</p>
           <p className="bg-paper mx-auto mt-3 inline-block px-2">
-            Escribe una idea y crea el primer objeto de la galería.
+            {t.emptyBody}
           </p>
           <div className="mt-6">
-            <Link href="/" className="btn btn-accent inline-flex min-h-11 items-center">
-              Crear el primer objeto
+            <Link href="/crear" className="btn btn-accent inline-flex min-h-11 items-center">
+              {t.createFirst}
             </Link>
           </div>
         </div>
@@ -433,7 +438,7 @@ export function Gallery() {
           <div className="mt-10 flex flex-col items-center gap-3">
             {hasMore && (
               <button type="button" className="btn min-h-11" onClick={loadMore} disabled={loadingMore}>
-                {loadingMore ? 'Cargando…' : 'Cargar más'}
+                {loadingMore ? t.loading : t.loadMore}
               </button>
             )}
             <p role="status" aria-live="polite" className="text-accent text-sm font-semibold">

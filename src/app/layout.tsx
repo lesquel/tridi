@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { Bangers, Space_Grotesk } from 'next/font/google'
 import { Suspense } from 'react'
+import SiteFooter from '@/components/SiteFooter'
 import SiteHeader from '@/components/SiteHeader'
 import './globals.css'
 
@@ -38,21 +39,32 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#ffffff',
-  colorScheme: 'light',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#121212' },
+  ],
+  colorScheme: 'light dark',
 }
+
+// Runs before first paint so the saved theme and language never flash.
+const BOOT_SCRIPT = `(function(){try{var d=document.documentElement,t=localStorage.getItem('tridi-theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}d.dataset.theme=t;var l=localStorage.getItem('tridi-lang');if(l==='en'||l==='es'){d.lang=l}}catch(e){}})()`
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" className={`${display.variable} ${sans.variable} h-full antialiased`}>
+    <html
+      lang="es"
+      className={`${display.variable} ${sans.variable} h-full antialiased`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col bg-paper font-sans text-ink">
         <Suspense fallback={<div className="h-16 border-b-[3px] border-ink bg-paper" />}>
           <SiteHeader />
         </Suspense>
         <main className="flex-1">{children}</main>
-        <footer className="border-t-[3px] border-ink px-4 py-3 text-center text-sm text-mute">
-          Hecho en Manta durante el Supabase Builder Day.
-        </footer>
+        <SiteFooter />
       </body>
     </html>
   )

@@ -2,14 +2,16 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import type { AuthError, Provider, User } from '@supabase/supabase-js'
+import { useMessages } from '@/lib/i18n'
 import { ensureUser, supabase } from '@/lib/supabase'
+import { messages } from './messages'
 
 type Mode = 'create' | 'signin'
+type Messages = typeof messages.es
 
 const GITHUB_ENABLED = process.env.NEXT_PUBLIC_AUTH_GITHUB === '1'
 const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_AUTH_GOOGLE === '1'
 
-const GENERIC_ERROR = 'No se pudo completar. Intenta de nuevo.'
 const MIN_PASSWORD = 6
 const NAME_MAX = 14
 
@@ -17,21 +19,21 @@ const NAME_MAX = 14
 const TRIGGER_CLASS =
   'flex min-h-11 w-[4.75rem] items-center justify-center border-[3px] border-ink bg-paper px-1 text-base font-bold hover:bg-tone sm:w-36 sm:px-3'
 
-function messageFor(error: AuthError, mode: Mode): string {
+function messageFor(error: AuthError, mode: Mode, t: Messages): string {
   const code = error.code ?? ''
   const text = error.message.toLowerCase()
   if (mode === 'create') {
     if (code === 'email_exists' || code === 'user_already_exists' || text.includes('already')) {
-      return 'Ese correo ya tiene cuenta. Usa «Ya tengo cuenta».'
+      return t.emailExists
     }
-    if (code === 'weak_password') return `La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`
-    if (code === 'email_address_invalid' || code === 'validation_failed') return 'Revisa el correo.'
-    return GENERIC_ERROR
+    if (code === 'weak_password') return t.weakPassword(MIN_PASSWORD)
+    if (code === 'email_address_invalid' || code === 'validation_failed') return t.checkEmail
+    return t.genericError
   }
   if (code === 'invalid_credentials' || text.includes('invalid login')) {
-    return 'Correo o contraseña incorrectos.'
+    return t.wrongCredentials
   }
-  return GENERIC_ERROR
+  return t.genericError
 }
 
 function shortName(email: string): string {
@@ -47,6 +49,7 @@ export default function AccountButton() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const t = useMessages(messages)
 
   const dialogRef = useRef<HTMLDialogElement>(null)
   const emailRef = useRef<HTMLInputElement>(null)
@@ -94,7 +97,7 @@ export default function AccountButton() {
   }, [menuOpen])
 
   // A linked social identity may leave the top-level email empty.
-  const displayEmail = user?.email || (user?.user_metadata?.email as string | undefined) || 'Mi cuenta'
+  const displayEmail = user?.email || (user?.user_metadata?.email as string | undefined) || t.myAccount
   const signedIn = !!user && user.is_anonymous !== true
   const rawName = user?.user_metadata?.display_name
   const displayName = typeof rawName === 'string' && rawName.trim() ? rawName.trim() : null
@@ -147,7 +150,7 @@ export default function AccountButton() {
     if (busy) return
     const mail = email.trim()
     if (!mail || password.length < MIN_PASSWORD) {
-      setError(`Escribe tu correo y una contraseña de al menos ${MIN_PASSWORD} caracteres.`)
+      setError(t.missingFields(MIN_PASSWORD))
       return
     }
     setBusy(true)
@@ -159,7 +162,7 @@ export default function AccountButton() {
         await ensureUser()
         const { data, error: failure } = await sb.auth.updateUser({ email: mail, password })
         if (failure) {
-          setError(messageFor(failure, 'create'))
+          setError(messageFor(failure, 'create', t))
           return
         }
         if (data.user) setUser(data.user)
@@ -172,14 +175,14 @@ export default function AccountButton() {
       const before = (await sb.auth.getSession()).data.session?.user.id ?? null
       const { data, error: failure } = await sb.auth.signInWithPassword({ email: mail, password })
       if (failure || !data.user) {
-        setError(failure ? messageFor(failure, 'signin') : GENERIC_ERROR)
+        setError(failure ? messageFor(failure, 'signin', t) : t.genericError)
         return
       }
       closeDialog()
       // ensureUser() caches the user id, so a different user needs a full reload.
       if (data.user.id !== before) window.location.reload()
     } catch {
-      setError(GENERIC_ERROR)
+      setError(t.genericError)
     } finally {
       setBusy(false)
     }
@@ -201,11 +204,11 @@ export default function AccountButton() {
       }
       const { error: failure } = await sb.auth.signInWithOAuth(credentials)
       if (failure) {
-        setError(GENERIC_ERROR)
+        setError(t.genericError)
         setBusy(false)
       }
     } catch {
-      setError(GENERIC_ERROR)
+      setError(t.genericError)
       setBusy(false)
     }
   }
@@ -233,26 +236,26 @@ export default function AccountButton() {
           className={TRIGGER_CLASS}
           aria-expanded={menuOpen}
           aria-controls={menuId}
-          aria-label={`Cuenta de ${displayEmail}`}
+          aria-label={t.accountOf(displayEmail)}
           onClick={() => setMenuOpen((open) => !open)}
         >
           <span className="truncate">{shortName(displayName ?? displayEmail)}</span>
         </button>
       ) : (
         <button type="button" className={TRIGGER_CLASS} aria-haspopup="dialog" onClick={openDialog}>
-          Entrar
+          {t.signIn}
         </button>
       )}
 
       {signedIn && menuOpen && (
         <div id={menuId} className="panel absolute right-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] p-3">
-          <p className="text-sm text-mute">Tu cuenta</p>
+          <p className="text-sm text-mute">{t.yourAccount}</p>
           <p className="mb-3 break-all font-bold">{displayEmail}</p>
           <a href="/cuenta" className="btn-ghost mb-2 w-full" onClick={() => setMenuOpen(false)}>
-            Mi cuenta
+            {t.myAccount}
           </a>
           <button type="button" className="btn-ghost w-full" disabled={busy} onClick={onSignOut}>
-            {busy ? 'Saliendo…' : 'Salir'}
+            {busy ? t.signingOut : t.signOut}
           </button>
         </div>
       )}
@@ -267,31 +270,31 @@ export default function AccountButton() {
         <div className="flex flex-col gap-4 p-4 sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <h2 id={titleId} className="title text-3xl">
-              Tu cuenta
+              {t.yourAccount}
             </h2>
             <button
               type="button"
               className="flex size-11 shrink-0 items-center justify-center border-[3px] border-ink text-xl font-bold hover:bg-tone"
-              aria-label="Cerrar"
+              aria-label={t.close}
               onClick={closeDialog}
             >
               <span aria-hidden="true">×</span>
             </button>
           </div>
 
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Tipo de acceso">
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t.accessType}>
             <button type="button" className="chip" aria-pressed={mode === 'create'} onClick={() => switchMode('create')}>
-              Crear cuenta
+              {t.createAccount}
             </button>
             <button type="button" className="chip" aria-pressed={mode === 'signin'} onClick={() => switchMode('signin')}>
-              Ya tengo cuenta
+              {t.haveAccount}
             </button>
           </div>
 
           <form className="flex flex-col gap-3" onSubmit={onSubmit} noValidate>
             <div className="flex flex-col gap-1">
               <label htmlFor={emailId} className="text-sm font-bold">
-                Correo
+                {t.email}
               </label>
               <input
                 ref={emailRef}
@@ -310,7 +313,7 @@ export default function AccountButton() {
             </div>
             <div className="flex flex-col gap-1">
               <label htmlFor={passwordId} className="text-sm font-bold">
-                Contraseña
+                {t.password}
               </label>
               <input
                 id={passwordId}
@@ -326,7 +329,7 @@ export default function AccountButton() {
               />
               {mode === 'create' && (
                 <p id={`${passwordId}-hint`} className="text-sm text-mute">
-                  Mínimo {MIN_PASSWORD} caracteres.
+                  {t.passwordHint(MIN_PASSWORD)}
                 </p>
               )}
             </div>
@@ -338,22 +341,22 @@ export default function AccountButton() {
             )}
 
             <button type="submit" className="btn-accent w-full" disabled={busy}>
-              {busy ? 'Un momento…' : mode === 'create' ? 'Crear cuenta' : 'Entrar'}
+              {busy ? t.wait : mode === 'create' ? t.createAccount : t.signIn}
             </button>
           </form>
 
-          {mode === 'create' && <p className="text-sm">Tus objetos creados hasta ahora se quedan en tu cuenta.</p>}
+          {mode === 'create' && <p className="text-sm">{t.keepObjects}</p>}
 
           {(GITHUB_ENABLED || GOOGLE_ENABLED) && (
             <div className="flex flex-col gap-3 border-t-[3px] border-ink pt-4">
               {GITHUB_ENABLED && (
                 <button type="button" className="btn-ghost w-full" disabled={busy} onClick={() => onSocial('github')}>
-                  Continuar con GitHub
+                  {t.continueWith('GitHub')}
                 </button>
               )}
               {GOOGLE_ENABLED && (
                 <button type="button" className="btn-ghost w-full" disabled={busy} onClick={() => onSocial('google')}>
-                  Continuar con Google
+                  {t.continueWith('Google')}
                 </button>
               )}
             </div>

@@ -1,5 +1,5 @@
-import Composer from '@/features/compose/Composer'
+import { Landing } from '@/features/landing/Landing'
 
 export default function HomePage() {
-  return <Composer />
+  return <Landing />
 }

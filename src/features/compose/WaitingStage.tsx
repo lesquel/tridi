@@ -1,4 +1,8 @@
+'use client'
+
 import type { CSSProperties } from 'react'
+import { useMessages } from '@/lib/i18n'
+import { messages } from './messages'
 
 /** Seconds the bar takes to fill. It never reaches the end by itself. */
 const TARGET_SECONDS = 60
@@ -25,6 +29,7 @@ interface Props {
 
 /** Overlay shown on the stage while a model is being generated. */
 export default function WaitingStage({ elapsed, message }: Props) {
+  const t = useMessages(messages)
   const overtime = elapsed >= TARGET_SECONDS
   const fill = Math.min(elapsed / TARGET_SECONDS, 1) * MAX_FILL
 
@@ -69,7 +74,7 @@ export default function WaitingStage({ elapsed, message }: Props) {
 
       <p className="relative bg-paper px-1 text-center text-sm font-bold tabular-nums sm:text-base">
         <span className="bg-accent px-1.5 text-paper">{elapsed} s</span>{' '}
-        {overtime ? 'Ya casi, faltan los últimos detalles.' : 'Suele tardar menos de un minuto.'}
+        {overtime ? t.waitOvertime : t.waitUsual}
       </p>
 
       {/* Ink bar: fills toward a minute, then keeps pulsing until the result arrives. */}

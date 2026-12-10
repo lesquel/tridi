@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
+import { useMessages } from '@/lib/i18n'
+import { messages } from './messages'
 
 interface Props {
   /** JPEG data URL or null. */
@@ -12,8 +14,6 @@ interface Props {
 const MAX_SIDE = 512
 const MAX_FILE_BYTES = 15 * 1024 * 1024
 const MAX_DATA_URL_LENGTH = 380_000
-const READ_ERROR = 'No se pudo leer esa imagen. Prueba con un JPG o PNG.'
-const SIZE_ERROR = 'La imagen es demasiado grande.'
 
 type Decoded = { source: CanvasImageSource; width: number; height: number; release: () => void }
 
@@ -73,6 +73,7 @@ async function toJpegDataUrl(file: File): Promise<string> {
 }
 
 export default function ImageInput({ value, onChange, disabled = false }: Props) {
+  const t = useMessages(messages)
   const hintId = useId()
   const fileRef = useRef<HTMLInputElement>(null)
   const addRef = useRef<HTMLButtonElement>(null)
@@ -83,11 +84,11 @@ export default function ImageInput({ value, onChange, disabled = false }: Props)
     async (file: File | null | undefined) => {
       if (disabled || !file) return
       if (!file.type.startsWith('image/')) {
-        setError(READ_ERROR)
+        setError(t.photoReadError)
         return
       }
       if (file.size > MAX_FILE_BYTES) {
-        setError(SIZE_ERROR)
+        setError(t.photoSizeError)
         return
       }
       try {
@@ -95,10 +96,10 @@ export default function ImageInput({ value, onChange, disabled = false }: Props)
         setError(null)
         onChange(dataUrl)
       } catch {
-        setError(READ_ERROR)
+        setError(t.photoReadError)
       }
     },
-    [disabled, onChange],
+    [disabled, onChange, t],
   )
 
   // Paste an image from the clipboard anywhere on the page.
@@ -171,20 +172,20 @@ export default function ImageInput({ value, onChange, disabled = false }: Props)
           {/* eslint-disable-next-line @next/next/no-img-element -- local data URL, nothing to optimize */}
           <img
             src={value}
-            alt="Foto de referencia"
+            alt={t.photoAlt}
             width={72}
             height={72}
             className="size-[72px] shrink-0 border-[3px] border-ink bg-paper object-cover shadow-[4px_4px_0_var(--ink)]"
           />
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-1">
-            <p className="text-sm font-bold">Foto añadida</p>
+            <p className="text-sm font-bold">{t.photoAdded}</p>
             <button
               type="button"
               onClick={remove}
               disabled={disabled}
               className="min-h-11 border-2 border-ink bg-paper px-3 text-sm font-bold hover:bg-tone disabled:cursor-not-allowed"
             >
-              Quitar
+              {t.photoRemove}
             </button>
           </div>
         </>
@@ -211,7 +212,7 @@ export default function ImageInput({ value, onChange, disabled = false }: Props)
               <path d="M3 7h4l2-3h6l2 3h4v13H3z" />
               <circle cx="12" cy="13" r="3.5" />
             </svg>
-            Añadir una foto
+            {t.photoAdd}
           </button>
           <div id={hintId} className="min-w-0 text-sm">
             {error ? (
@@ -220,7 +221,7 @@ export default function ImageInput({ value, onChange, disabled = false }: Props)
               </p>
             ) : (
               <p className="text-mute">
-                {dragging ? 'Suelta la imagen aquí.' : 'Opcional: una foto del objeto que quieres recrear.'}
+                {dragging ? t.photoDrop : t.photoHint}
               </p>
             )}
           </div>
