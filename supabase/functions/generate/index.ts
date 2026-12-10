@@ -62,22 +62,33 @@ async function handle(req: Request): Promise<Response> {
 
   // 2. Input.
   const body = await req.json().catch(() => null)
-  const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : ''
+  // Control characters (NUL included) become spaces before the length check.
+  const prompt =
+    typeof body?.prompt === 'string'
+      ? body.prompt
+          .replace(/[\u0000-\u001f\u007f]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+      : ''
   const style: unknown = body?.style
   if (prompt.length < 1 || prompt.length > MAX_PROMPT || !isStyle(style)) {
     return fail(ERRORS.input, 400)
   }
 
-  // 3. Rate limit.
+  // 3. Rate limit. The attempt is recorded before the LLM call and attempts
+  // are counted, so parallel requests, failed generations and deleted models
+  // all count against the limit.
   const admin = createClient(url, requireEnv('SUPABASE_SERVICE_ROLE_KEY'), noSession)
+  const { error: attemptError } = await admin.from('generations').insert({ user_id: user.id })
+  if (attemptError) throw new Error(`rate limit insert failed: ${attemptError.message}`)
   const since = new Date(Date.now() - 60 * 60 * 1000).toISOString()
   const { count, error: countError } = await admin
-    .from('models')
-    .select('id', { count: 'exact', head: true })
+    .from('generations')
+    .select('user_id', { count: 'exact', head: true })
     .eq('user_id', user.id)
     .gte('created_at', since)
   if (countError) throw new Error(`rate limit query failed: ${countError.message}`)
-  if ((count ?? 0) >= HOURLY_LIMIT) return fail(ERRORS.limit, 429)
+  if ((count ?? 0) > HOURLY_LIMIT) return fail(ERRORS.limit, 429)
 
   // 4. LLM.
   const provider = pickProvider()
